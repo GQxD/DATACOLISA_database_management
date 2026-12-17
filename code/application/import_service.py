@@ -1,27 +1,30 @@
-"""Import service for orchestrating the import workflow."""
+"""
+Import service for orchestrating the import workflow.
+
+This is the core service that replaces the 127-line cmd_import() function
+with a clean, testable, maintainable implementation.
+"""
 
 from __future__ import annotations
 
 import datetime as dt
 import logging
-import re
-import unicodedata
 from typing import Any, Dict, List, Optional, Tuple
 
-from config.mappings import TARGET_HEADERS
 from domain.models import ImportConfig, ImportResult
-from domain.value_objects import DateCapture, RefCode
-from domain.business_rules import DataTransformations, TypePecheDeriver, ReferenceCodeGenerator
+from domain.value_objects import RefCode
+from domain.business_rules import (
+    DataTransformations,
+    FamilyUuidGenerator,
+    ReferenceCodeGenerator,
+    TypePecheDeriver,
+)
 from infrastructure.excel_reader import ExcelReader
 from infrastructure.excel_writer import ExcelWriter
-from generer_collec_science import build_expected_sample_uuids
 from infrastructure.csv_repository import CSVRepository
 from infrastructure.history_repository import HistoryRepository
-from infrastructure.internal_target_workbook import (
-    build_code_echantillon_value,
-    build_numero_identification_formula,
-)
-from openpyxl.utils import get_column_letter
+from infrastructure.internal_target_workbook import build_code_echantillon_value, build_numero_identification_value
+from infrastructure.workbook_headers import find_header_row_and_map, resolve_data_sheet
 
 logger = logging.getLogger(__name__)
 
@@ -36,13 +39,25 @@ def _to_int(value: Any) -> Any:
         return None
 
 
-def _has_explicit_uuid(csv_row: Dict[str, Any]) -> bool:
-    value = str(csv_row.get("uuid") or csv_row.get("UUID") or "").strip()
-    return bool(value)
-
-
 class ImportService:
-    """Orchestrates the import workflow from selection CSV to target Excel."""
+    """
+    Orchestrates the import workflow from selection CSV to target Excel.
+
+    This service replaces cmd_import() with clean separation of concerns:
+    - Loads selection CSV
+    - Validates rows
+    - Handles duplicates
+    - Writes to target workbook
+    - Saves history
+
+    Responsibilities:
+    1. Load CSV selection
+    2. Load target workbook
+    3. Find headers and build index
+    4. Process each row (validate, check duplicates, write)
+    5. Save workbook
+    6. Save history
+    """
 
     def __init__(
         self,
@@ -51,6 +66,15 @@ class ImportService:
         csv_repo: CSVRepository,
         history_repo: HistoryRepository
     ):
+        """
+        Initialize ImportService.
+
+        Args:
+            excel_reader: Excel reading operations
+            excel_writer: Excel writing operations
+            csv_repo: CSV repository
+            history_repo: History repository
+        """
         self.excel_reader = excel_reader
         self.excel_writer = excel_writer
         self.csv_repo = csv_repo
@@ -59,6 +83,15 @@ class ImportService:
     def import_selection(self, config: ImportConfig) -> ImportResult:
         """
         Execute full import workflow.
+
+        This is the main orchestration method that replaces
+        the 127-line cmd_import() function.
+
+        Args:
+            config: Import configuration
+
+        Returns:
+            ImportResult with statistics and details
 
         Raises:
             IOError: If files cannot be accessed
@@ -82,20 +115,6 @@ class ImportService:
 
         # 3. Find headers and build indices
         header_row, header_map = self._find_header_row_and_map(ws)
-        if "uuid" in header_map and header_map["uuid"] != ws.max_column:
-            uuid_col = header_map["uuid"]
-            col_letter = get_column_letter(uuid_col)
-            ws.move_range(
-                f"{col_letter}{header_row}:{col_letter}{ws.max_row}",
-                rows=0,
-                cols=ws.max_column - uuid_col,
-            )
-            header_row, header_map = self._find_header_row_and_map(ws)
-        elif "uuid" not in header_map:
-            uuid_col = ws.max_column + 1
-            ws.cell(header_row, uuid_col).value = "UUID"
-            header_map["uuid"] = uuid_col
-
         existing_index = self._build_existing_index(ws, header_row, header_map)
 
         # 4. Initialize code sequence
@@ -106,6 +125,15 @@ class ImportService:
         )
         # Stocker la config dans seq_state pour y acceder dans les sous-fonctions
         seq_state["config"] = config
+        # Registre UUID par famille (num_individu). Les UUID deja presents
+        # dans le classeur sont repris tels quels, jamais regeneres.
+        seq_state["uuid_registry"] = FamilyUuidGenerator.init_registry_from_workbook(
+            ws,
+            header_row,
+            header_map.get("uuid"),
+            header_map.get("num_individu"),
+            header_map.get("code_type_echantillon"),
+        )
         # Si le fichier est vide et qu'un numéro de départ est fourni, on l'applique
         if seq_state["num"] == 0 and config.start_numero > 0:
             seq_state["num"] = config.start_numero - 1
@@ -127,9 +155,6 @@ class ImportService:
                 config
             )
 
-            if row_result.get("uuid_generated"):
-                result.uuid_generated += 1
-
             # Collect results
             if row_result["status"] == "imported":
                 result.imported.append(csv_row)
@@ -137,8 +162,6 @@ class ImportService:
             elif row_result["status"] == "imported_replace":
                 result.imported.append(csv_row)
                 run_rows.append(row_result["target_row"])
-            elif row_result["status"] == "imported_merge_ec_ot":
-                result.imported.append(csv_row)
             elif row_result["status"] == "skipped_manual":
                 result.skipped_manual.append(csv_row)
             elif row_result["status"] == "skipped_validation":
@@ -176,7 +199,24 @@ class ImportService:
         run_rows: List[int],
         config: ImportConfig
     ) -> Dict[str, Any]:
-        """Process a single CSV row; return dict with 'status', 'target_row', 'reason', 'errors'."""
+        """
+        Process a single row from CSV.
+
+        This extracts the per-row logic from the main loop.
+
+        Args:
+            csv_row: Row dict from CSV
+            ws: Worksheet object
+            header_row: Header row index
+            header_map: Column mapping
+            existing_index: Existing rows index
+            seq_state: Code sequence state
+            run_rows: List of processed row indices
+            config: Import configuration
+
+        Returns:
+            Dict with 'status', 'target_row', 'reason', 'errors' keys
+        """
         # 1. Check if selected
         selected = self._normalize(csv_row.get("selected", "1")).lower()
         if selected not in ("1", "true", "yes"):
@@ -191,8 +231,7 @@ class ImportService:
             return {
                 "status": "skipped_validation",
                 "errors": errors,
-                "reason": " | ".join(errors),
-                "uuid_generated": False,
+                "reason": " | ".join(errors)
             }
 
         # 3. Check for duplicates
@@ -201,10 +240,7 @@ class ImportService:
             self._normalize(csv_row.get("code_type_echantillon"))
         )
 
-        if all(key) and key in existing_index:
-            # Fusion EC/OT securisee : n'ecrit que les champs vides de la ligne existante
-            if csv_row.get("_merge_ec_ot"):
-                return self._handle_merge_ec_ot(csv_row, ws, header_map, existing_index, key)
+        if key in existing_index:
             return self._handle_duplicate(
                 csv_row,
                 ws,
@@ -218,19 +254,16 @@ class ImportService:
             )
 
         # 4. Write new row
-        anchor_col = header_map.get("code_echantillon") or header_map["num_individu"]
-        target_row = self._first_empty_row(ws, header_row, anchor_col)
+        target_row = self._first_empty_row(ws, header_row, header_map["num_individu"])
         self._apply_target_row(ws, target_row, csv_row, header_map, config)
 
         # 5. Propagate formulas
-        uuid_generated = self._propagate_formulas_and_codes(
+        self._propagate_formulas_and_codes(
             ws,
             target_row,
             header_row,
             header_map,
-            seq_state,
-            csv_row,
-            _has_explicit_uuid(csv_row),
+            seq_state
         )
 
         # 6. Copy context
@@ -244,49 +277,13 @@ class ImportService:
         )
 
         # 7. Update existing index
-        if all(key):
-            existing_index[key] = {"row": target_row}
+        existing_index[key] = {"row": target_row}
 
         return {
             "status": "imported",
             "target_row": target_row,
-            "reason": "OK",
-            "uuid_generated": uuid_generated,
+            "reason": "OK"
         }
-
-    def _handle_merge_ec_ot(
-        self,
-        csv_row: Dict[str, Any],
-        ws,
-        header_map: Dict[str, int],
-        existing_index: Dict,
-        key: Tuple[str, str]
-    ) -> Dict[str, Any]:
-        """
-        Fusion securisee EC/OT : ecrit uniquement les champs vides/zero de la ligne
-        existante avec les valeurs apportees par csv_row.
-        Utilise le meme ws que le reste de l'import → pas d'ouverture/fermeture separee.
-        """
-        CHAMPS = ["ecailles_brutes", "montees", "otolithes", "empreintes"]
-        target_row = existing_index[key]["row"]
-        modifie = False
-
-        for champ in CHAMPS:
-            col = header_map.get(champ)
-            if not col:
-                continue
-            val_existante = ws.cell(target_row, col).value
-            vide = val_existante in (None, "", 0)
-            if vide:
-                nouvelle_val = _to_int(csv_row.get(champ, ""))
-                if nouvelle_val is not None and nouvelle_val != 0:
-                    ws.cell(target_row, col).value = nouvelle_val
-                    self.excel_writer.set_cell_format(ws, target_row, col, "0")
-                    modifie = True
-
-        if modifie:
-            return {"status": "imported_merge_ec_ot", "target_row": target_row, "reason": "Fusion EC/OT"}
-        return {"status": "duplicate", "reason": "Doublon EC/OT (rien a fusionner)"}
 
     def _handle_duplicate(
         self,
@@ -306,29 +303,19 @@ class ImportService:
         if action in ("ignore", "alert"):
             return {
                 "status": "duplicate",
-                "reason": "Doublon exact (ignoré)" if action == "ignore" else "Doublon exact (alerte)",
-                "uuid_generated": False,
+                "reason": "Doublon exact (ignoré)" if action == "ignore" else "Doublon exact (alerte)"
             }
 
         if action == "replace":
             target_row = existing_index[key]["row"]
             self._apply_target_row(ws, target_row, csv_row, header_map, config)
-            uuid_generated = self._propagate_formulas_and_codes(
-                ws,
-                target_row,
-                header_row,
-                header_map,
-                seq_state,
-                csv_row,
-                _has_explicit_uuid(csv_row),
-            )
+            self._propagate_formulas_and_codes(ws, target_row, header_row, header_map, seq_state)
             self._copy_context_if_needed(ws, target_row, header_row, header_map, run_rows, csv_row)
 
             return {
                 "status": "imported_replace",
                 "target_row": target_row,
-                "reason": "Doublon remplacé",
-                "uuid_generated": uuid_generated,
+                "reason": "Doublon remplacé"
             }
 
         return {"status": "duplicate", "reason": "Politique inconnue"}
@@ -341,6 +328,16 @@ class ImportService:
         header_map: Dict[str, int],
         config: ImportConfig
     ) -> None:
+        """
+        Write CSV row data to target Excel row.
+
+        Args:
+            ws: Worksheet
+            target_row: Target row index
+            csv_row: CSV row data
+            header_map: Column mapping
+            config: Import configuration
+        """
         def set_if_header(key: str, value: Any) -> None:
             col = header_map.get(key)
             if col:
@@ -367,6 +364,7 @@ class ImportService:
 
         # Date capture
         date_val = csv_row.get("date_capture", "")
+        from domain.value_objects import DateCapture
         date_capture = DateCapture.from_excel(date_val)
         if date_capture:
             set_if_header("date_capture", date_capture.date)
@@ -449,10 +447,8 @@ class ImportService:
         target_row: int,
         header_row: int,
         header_map: Dict[str, int],
-        seq_state: Dict[str, Any],
-        csv_row: Dict[str, Any],
-        existing_uuid: bool = False,
-    ) -> bool:
+        seq_state: Dict[str, Any]
+    ) -> None:
         """Propagate formulas and generate codes."""
         min_row = header_row + 1
 
@@ -460,44 +456,47 @@ class ImportService:
         seq_state["num"] += 1
         num_seq = seq_state["num"]
 
-        code_type_echantillon_val = self._normalize(csv_row.get("code_type_echantillon", ""))
-        lac_val = self._normalize(csv_row.get("lac_riviere", ""))
-        age_val = self._normalize(csv_row.get("age_total", ""))
-        date_val = csv_row.get("date_capture", "")
-        date_capture = DateCapture.from_excel(date_val)
-        if isinstance(date_capture, dt.datetime):
-            date_capture = date_capture.date()
-
-        zero_pad_num = str(num_seq).zfill(int(seq_state.get("width", 5)))
-        prefix = seq_state.get("prefix") or getattr(seq_state.get("config"), "code_echantillon_prefix", "T") or "T"
 
         # code_echantillon = prefixe + numéro séquentiel (T8956…)
         code_echantillon_col = header_map.get("code_echantillon")
         if code_echantillon_col:
             ws.cell(target_row, code_echantillon_col).value = build_code_echantillon_value(
-                lac_riviere=lac_val,
-                code_type_echantillon=code_type_echantillon_val,
-                date_capture=date_capture,
-                age_total=age_val,
-                numero_individu=zero_pad_num,
-                force_prefix=prefix,
+                lac_riviere="",
+                code_type_echantillon="",
+                date_capture="",
+                age_total="",
+                numero_individu=str(num_seq),
+                force_prefix=getattr(seq_state.get("config"), "code_echantillon_prefix", "T") or "T",
             )
 
-        # CODE IDENTIFICATION doit rester une formule Excel, pas une valeur Python.
+        # numero_identification = LAC2 + TYPE1 + DDMMYYYY + "-" + num_individu (ex: LET28032010-XT954)
+        num_individu_col = header_map.get("num_individu")
+        actual_num_individu = str(ws.cell(target_row, num_individu_col).value or "").strip() if num_individu_col else ""
         numero_identification_col = header_map.get("numero_identification")
         if numero_identification_col:
-            ws.cell(target_row, numero_identification_col).value = build_numero_identification_formula(target_row)
+            ws.cell(target_row, numero_identification_col).value = build_numero_identification_value(
+                lac_riviere=ws.cell(target_row, header_map.get("lac_riviere", 0)).value if header_map.get("lac_riviere") else "",
+                code_type_echantillon=ws.cell(target_row, header_map.get("code_type_echantillon", 0)).value if header_map.get("code_type_echantillon") else "",
+                date_capture=ws.cell(target_row, header_map.get("date_capture", 0)).value if header_map.get("date_capture") else "",
+                numero_individu=actual_num_individu,
+                type_peche=ws.cell(target_row, header_map.get("type_peche", 0)).value if header_map.get("type_peche") else "",
+            )
+
+        # UUID : un seul par famille. L'ecaille brute (le boss), la montee et
+        # l'otolithe d'un meme individu portent exactement le meme UUID. Tout
+        # autre type (empreinte, nageoire, chair, muscle...) est un
+        # echantillon independant et recoit son propre UUID.
+        uuid_col = header_map.get("uuid")
+        if uuid_col:
+            type_col = header_map.get("code_type_echantillon")
+            sample_code = ws.cell(target_row, type_col).value if type_col else None
+            ws.cell(target_row, uuid_col).value = FamilyUuidGenerator.resolve(
+                seq_state.setdefault("uuid_registry", {}),
+                actual_num_individu,
+                sample_code,
+            )
 
         self.excel_writer.propagate_all_formulas(ws, target_row, min_row)
-
-        uuid_values = build_expected_sample_uuids(csv_row)
-        if uuid_values:
-            uuid_col = header_map.get("uuid")
-            if uuid_col:
-                ws.cell(target_row, uuid_col).value = uuid_values[0]
-            return not existing_uuid
-
-        return False
 
         # Keep code_echantillon formula fixed in the application logic.
 
@@ -543,145 +542,21 @@ class ImportService:
         errors = []
         if not ImportService._normalize(row.get("date_capture")):
             errors.append("Date capture manquante")
+        if not ImportService._normalize(row.get("code_espece")):
+            errors.append("Code espèce manquant")
+        if not ImportService._normalize(row.get("num_individu")):
+            errors.append("Numéro individu manquant")
+        if not ImportService._normalize(row.get("code_type_echantillon")):
+            errors.append("Code type échantillon manquant")
         return errors
 
     def _resolve_target_sheet(self, wb, requested_sheet: str):
         """Resolve target sheet from workbook."""
-        # D'abord essayer une correspondance exacte
-        if requested_sheet in wb.sheetnames:
-            ws = wb[requested_sheet]
-            if ws.max_row > 1 or ws.max_column > 1:
-                return ws
-
-        # Chercher par correspondance normalisée du nom
-        req_norm = self._normalize(requested_sheet).lower()
-        candidates = []
-        for name in wb.sheetnames:
-            if self._normalize(name).lower() == req_norm:
-                ws = wb[name]
-                candidates.append((ws.max_row * ws.max_column, ws))
-
-        if candidates:
-            candidates.sort(key=lambda x: x[0], reverse=True)
-            return candidates[0][1]
-
-        # Si toujours pas trouvé, chercher une feuille qui contient les bonnes en-têtes
-        # (colonnes "Code échantillon" et "Numero individu")
-        def normalize_header(s: Any) -> str:
-            txt = self._normalize(s)
-            if not txt:
-                return ""
-            txt = unicodedata.normalize("NFKD", txt)
-            txt = "".join(ch for ch in txt if not unicodedata.combining(ch))
-            txt = txt.lower()
-            txt = re.sub(r"[^a-z0-9]+", " ", txt)
-            return re.sub(r"\s+", " ", txt).strip()
-        
-        required_headers = {"code echantillon", "numero individu"}
-        
-        for sheet_name in wb.sheetnames:
-            ws = wb[sheet_name]
-            found_headers = set()
-            
-            # Chercher les en-têtes dans la première ligne uniquement
-            for col_idx in range(1, min(ws.max_column + 1, 50)):
-                cell_val = ws.cell(1, col_idx).value
-                if cell_val:
-                    normalized = normalize_header(cell_val)
-                    if "code echantillon" in normalized:
-                        found_headers.add("code echantillon")
-                    elif "numero individu" in normalized or "numero de capture" in normalized:
-                        found_headers.add("numero individu")
-            
-            if required_headers.issubset(found_headers):
-                return ws
-
-        raise ValueError(f"Onglet cible introuvable: {requested_sheet}")
+        return resolve_data_sheet(wb, requested_sheet)
 
     def _find_header_row_and_map(self, ws) -> Tuple[int, Dict[str, int]]:
         """Find header row and build column mapping."""
-
-        def normalize_header(s: Any) -> str:
-            txt = self._normalize(s)
-            if not txt:
-                return ""
-            txt = unicodedata.normalize("NFKD", txt)
-            txt = "".join(ch for ch in txt if not unicodedata.combining(ch))
-            txt = txt.lower()
-            txt = re.sub(r"[^a-z0-9]+", " ", txt)
-            return re.sub(r"\s+", " ", txt).strip()
-
-        alias_norm = {}
-        for key, aliases in TARGET_HEADERS.items():
-            alias_norm[key] = {normalize_header(a) for a in aliases if normalize_header(a)}
-
-        logger.debug(f"Searching headers in sheet: {ws.title}, max_row={ws.max_row}, max_column={ws.max_column}")
-
-        header_map = {}
-        found_columns = {}  # Pour déboguer
-        all_raw_headers = []  # Pour afficher tous les en-têtes trouvés
-        
-        for r in range(1, min(51, ws.max_row + 1)):
-            values = [self._normalize(ws.cell(r, c).value) for c in range(1, min(ws.max_column + 1, 300))]
-            
-            # Debug: log les premières colonnes de chaque ligne
-            if r == 1 and values:
-                logger.debug(f"Line {r} raw values (first 15): {values[:15]}")
-                all_raw_headers = values
-            
-            for idx, val in enumerate(values, start=1):
-                val_norm = normalize_header(val)
-                if not val_norm:
-                    continue
-                for key, aliases in alias_norm.items():
-                    if val_norm in aliases:
-                        header_map[key] = idx
-                        found_columns[key] = val  # Pour déboguer
-                        logger.debug(f"Found '{key}' at line {r}, column {idx}: '{val}' -> normalized: '{val_norm}'")
-            
-            if "num_individu" in header_map and "code_echantillon" in header_map:
-                logger.debug(f"Headers found at line {r}: {header_map}")
-                return r, header_map
-            
-            # Si on a trouvé au moins une colonne à la ligne 1, mais pas les deux,
-            # continuer à chercher dans les prochaines lignes avec moins de rigueur
-            if r == 1 and found_columns:
-                # Réinitialiser pour continuer, mais ne pas effacer si on n'a rien trouvé
-                if not ("num_individu" in found_columns or "code_echantillon" in found_columns):
-                    header_map.clear()
-                    found_columns.clear()
-            else:
-                header_map.clear()
-                found_columns.clear()
-
-        # Si on n'a rien trouvé après 50 lignes, essayer de recréer les en-têtes
-        logger.error(f"Could not find headers after searching {min(51, ws.max_row + 1)} rows")
-        logger.error(f"All raw headers from row 1: {all_raw_headers}")
-        
-        # Vérifier si c'est un fichier vide ou presque vide
-        if ws.max_row <= 1 and (not all_raw_headers or all(not v for v in all_raw_headers)):
-            logger.info("Detected empty or header-less file, attempting to add headers...")
-            try:
-                from infrastructure.internal_target_workbook import HEADER_POSITIONS
-                
-                # Ajouter les en-têtes à la ligne 1
-                for col_index in range(1, len(HEADER_POSITIONS) + 1):
-                    header = HEADER_POSITIONS.get(col_index, "")
-                    ws.cell(1, col_index).value = header if header else None
-                
-                # Sauvegarder le workbook
-                wb = ws.parent
-                wb.save(ws.parent.filename)
-                logger.info("Headers added successfully")
-                
-                # Relancer la recherche
-                return self._find_header_row_and_map(ws)
-            except Exception as e:
-                logger.error(f"Failed to add headers: {e}")
-        
-        logger.error(f"Expected to find keys: 'num_individu' and 'code_echantillon'")
-        logger.error(f"Looking for normalized headers like: {alias_norm.get('code_echantillon', {})} and {alias_norm.get('num_individu', {})}")
-        raise ValueError(f"Impossible de trouver la ligne d'en-tête (colonnes trouvées: {list(found_columns.keys())})")
+        return find_header_row_and_map(ws)
 
     def _build_existing_index(
         self,

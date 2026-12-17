@@ -10,12 +10,29 @@ from typing import List
 
 # Default sheet names
 DEFAULT_SOURCE_SHEET: str = "Travail4avril2012"
-DEFAULT_TARGET_SHEET: str = "Feuil1"  # Target data worksheet name in COLISA workbooks
+DEFAULT_TARGET_SHEET: str = "Feuil1 "  # Note: espace à la fin (nom réel dans les fichiers COLISA)
 
 # Default values for import
 DEFAULT_ORGANISME: str = "INRAE"
 DEFAULT_COUNTRY: str = "France"
 DEFAULT_TYPE_ECHANTILLON: str = "EC"
+
+# ---------------------------------------------------------------------------
+# UUID par famille
+# ---------------------------------------------------------------------------
+# Seuls ces types d'echantillon partagent l'UUID de l'individu : l'ecaille
+# brute est le "boss", la montee et l'otolithe en dependent et portent donc
+# exactement le meme UUID.
+#
+# Tout autre type (empreinte, nageoire, chair lyophilisee, muscle, opercule,
+# vertebre, maxillaire, fraction inconnue...) est un echantillon independant :
+# il recoit son propre UUID, meme s'il provient du meme poisson.
+UUID_FAMILY_SAMPLE_CODES: set = {
+    "EB", "BRUTE", "BRUTES", "ECAILLE BRUTE", "ECAILLES BRUTES",   # ecaille brute
+    "EC", "EM", "MONTEE", "MONTEES", "ECAILLE MONTEE",             # ecaille montee
+    "OT", "OTO", "OTOLITHE", "OTOLITHES",                          # otolithe
+}
+
 
 # Application metadata
 APP_VERSION: str = "1.3.0"
