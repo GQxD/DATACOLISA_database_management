@@ -4,8 +4,6 @@ DATACOLISA is a Python desktop application for importing, validating, and export
 
 ## Preview
 
-Available screenshots in `docs/previews/` :
-
 ![Main window](docs/previews/main-window.png)
 
 ![Import dialog](docs/previews/import-dialog.png)
@@ -14,19 +12,22 @@ Available screenshots in `docs/previews/` :
 
 ## Features
 
-- Import source Excel files (`.xls` and `.xlsx`)
+- Import source Excel files (`.xls` and `.xlsx`) with a column mapping dialog
 - Validate business rules before integration
 - Generate and update `COLISA en cours` workbooks
 - Export data to Collect-Science and COLISA software formats
+- Assign a UUID to every sample, and fill in missing UUIDs in existing workbooks ("Creation UUID")
 - Track import history and duplicate handling
-- Run the workflow from a PySide6 desktop interface
+- Run the workflow from a PySide6 desktop interface, or from the command line
+- Portable mode: place a `portable.flag` file next to the executable to keep data in the application folder
 
 ## Tech Stack
 
-- Python
+- Python 3
 - PySide6
 - openpyxl
 - xlrd
+- python-dateutil
 - PyInstaller
 
 ## Repository Layout
@@ -34,27 +35,23 @@ Available screenshots in `docs/previews/` :
 ```text
 .
 |-- code/
-|   |-- application/                    # Application services used by the UI and CLI
-|   |-- assets/                         # Icons, templates, embedded workbook assets
-|   |-- config/                         # Constants and configuration mappings
-|   |-- domain/                         # Business rules, models, value objects
-|   |-- infrastructure/                 # Excel I/O, paths, and persistence helpers
-|   |-- presentation/                   # Dialogs, models, delegates, and UI helpers
-|   |-- datacolisa_importer.py          # Command-line importer
+|   |-- application/                    # Application services (import, extraction, UUID backfill)
+|   |-- assets/                         # Icons, COLISA template, embedded workbook assets
+|   |-- config/                         # Constants, logging and configuration mappings
+|   |-- domain/                         # Business rules, models, value objects, exceptions
+|   |-- infrastructure/                 # Excel I/O, paths, history, workbook headers and templates
+|   |-- presentation/                   # Dialogs, table models, delegates, workers, styles
+|   |-- datacolisa_importer.py          # Command-line interface (extract / import / reimport)
 |   |-- generer_collec_science.py       # Collect-Science export logic
 |   |-- generer_colisa_logiciel.py      # COLISA software export logic
 |   |-- le_visage.py                    # Main desktop entry point
 |   |-- DATACOLISA.spec                 # PyInstaller spec file
 |   `-- requirements.txt                # Python dependencies
 |-- docs/
-|   `-- previews/                       # GitHub screenshots
-|       |-- main-window.png
-|       |-- import-dialog.png
-|       `-- duplicate-warning.png
+|   `-- previews/                       # Screenshots shown above
+|-- exemples/                           # Sample "COLISA en cours" workbooks for the UUID feature
 |-- scripts/
 |   `-- windows/                        # Windows build helpers
-|       |-- build_portable.ps1         # Portable release builder
-|       `-- LIVRER_VERSION_FINALE.bat   # Simple Windows launcher
 |-- .gitignore
 `-- README.md
 ```
@@ -62,13 +59,13 @@ Available screenshots in `docs/previews/` :
 ## Main Scripts
 
 - `code/le_visage.py`: main desktop application window
-- `code/datacolisa_importer.py`: CLI entry point for extract/import/reimport workflows
+- `code/datacolisa_importer.py`: command-line entry point (`extract`, `import`, `reimport`)
 - `code/generer_collec_science.py`: export engine for Collect-Science outputs
 - `code/generer_colisa_logiciel.py`: export engine for COLISA software workbooks
+- `code/application/uuid_backfill_service.py`: fills missing UUIDs in an existing workbook
 - `scripts/windows/LIVRER_VERSION_FINALE.bat`: Windows shortcut to build the portable release
-- `scripts/windows/build_portable.ps1`: PowerShell script that performs the PyInstaller build and assembles the release folder
-
-All remaining Python files in the repository are part of the active app, an active export/CLI workflow, or a required runtime/build dependency. Unused experimental template-management files were removed during cleanup.
+- `scripts/windows/CREER_EXE_PORTABLE.bat`: Windows shortcut to build the portable executable
+- `scripts/windows/build_portable.ps1`: PowerShell script that runs PyInstaller and assembles the release folder
 
 ## Installation
 
@@ -85,6 +82,27 @@ From the repository root:
 ```bash
 python code/le_visage.py
 ```
+
+## Command Line
+
+```bash
+python code/datacolisa_importer.py extract --source <source.xls> --start-ref <ref> --end-ref <ref>
+python code/datacolisa_importer.py import --selection-csv <selection.csv> --target <COLISA en cours.xlsx>
+python code/datacolisa_importer.py reimport --history import_history.json [--refs <ref> ...]
+```
+
+Run `python code/datacolisa_importer.py <command> --help` for all options.
+
+## UUID Creation
+
+The "Creation UUID" button in the desktop app fills in missing UUIDs in a `COLISA en cours` workbook:
+
+- the raw scale, the mounted scale and the otolith of one individual share a single UUID; other sample types get their own
+- existing UUIDs are never overwritten
+- when two members of the same individual already have different UUIDs, the rows are left untouched and the conflict is reported
+- each workbook is copied to `<name>_avant_uuid_<date>_<time>.xlsx` before any write
+
+The files in `exemples/` (see `exemples/LISEZ-MOI.md`) cover these three cases.
 
 ## Build the Executable
 
@@ -118,7 +136,7 @@ That script calls `scripts\windows\build_portable.ps1`, which:
 - creates the `data\` and `exports\` folders expected by the portable version
 - writes a small `LIRE_MOI.txt` with the delivery instructions
 
-If you prefer, you can also run the PowerShell script directly and override the defaults:
+To override the defaults, run the PowerShell script directly:
 
 ```powershell
 scripts\windows\build_portable.ps1 -EntryPoint le_visage.py -ExeName DATACOLISA
@@ -129,7 +147,7 @@ scripts\windows\build_portable.ps1 -EntryPoint le_visage.py -ExeName DATACOLISA
 - Local cache files, logs, IDE files, generated data, and runtime folders are ignored in `.gitignore`
 - Build helper scripts are separated into `scripts/windows/`
 - UI-only dialogs are grouped under `code/presentation/`
-- The repository now keeps only files with a clear functional role
+- Debug and one-off inspection scripts are not part of the repository
 
 ## Notes
 
@@ -146,4 +164,4 @@ This repository benefited from AI-assisted support for syntax optimization and d
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0 (GPL-3.0). See LICENSE.
+This project is licensed under the GNU General Public License v3.0 (GPL-3.0).
