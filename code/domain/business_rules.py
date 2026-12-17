@@ -8,7 +8,11 @@ infrastructure or external systems. All rules are stateless and testable.
 from __future__ import annotations
 
 import re
-from typing import List, Optional, Tuple
+import unicodedata
+import uuid
+from typing import Dict, List, Optional, Tuple
+
+from config.constants import UUID_FAMILY_SAMPLE_CODES
 
 
 class TypePecheDeriver:
@@ -342,3 +346,105 @@ class ReferenceCodeGenerator:
             "num": best_num,
             "width": best_width
         }
+
+
+class FamilyUuidGenerator:
+    """
+    Generates UUIDs, shared inside a family of samples.
+
+    A family is one individual fish, identified by its capture number
+    (``num_individu``). Only the scale/otolith group belongs to a family:
+    the raw scale (the "boss"), the mounted scale and the otolith all
+    carry the exact same UUID.
+
+    Any other sample type - imprint, fin, lyophilised flesh, muscle,
+    operculum, vertebra, maxilla, unknown fraction - is an independent
+    sample and gets its own UUID, even when it comes from the same fish.
+    """
+
+    @staticmethod
+    def normalize_family_key(value: object) -> str:
+        """Normalize a family key so that 4471, '4471' and '4471 ' all match."""
+        if value is None:
+            return ""
+        if isinstance(value, float) and value.is_integer():
+            value = int(value)
+        return str(value).strip().upper()
+
+    @staticmethod
+    def normalize_sample_code(value: object) -> str:
+        """Normalize a sample type code: upper case, no accent, no extra space."""
+        if value is None:
+            return ""
+        text = unicodedata.normalize("NFKD", str(value).strip())
+        text = "".join(ch for ch in text if not unicodedata.combining(ch))
+        return re.sub(r"\s+", " ", text).upper()
+
+    @staticmethod
+    def is_family_sample(sample_code: object) -> bool:
+        """
+        Tell whether a sample type shares the UUID of its individual.
+
+        True for the scale/otolith group, False for every independent
+        sample type (fin, flesh, muscle...).
+        """
+        return FamilyUuidGenerator.normalize_sample_code(sample_code) in UUID_FAMILY_SAMPLE_CODES
+
+    @staticmethod
+    def init_registry_from_workbook(
+        ws,
+        header_row: int,
+        uuid_col: Optional[int],
+        family_col: Optional[int],
+        type_col: Optional[int] = None,
+    ) -> Dict[str, str]:
+        """
+        Build the family -> UUID registry from the rows already present.
+
+        Only rows belonging to the scale/otolith group are registered, so
+        the UUID of an independent sample is never reused as a family UUID.
+        Existing UUIDs are always kept, never regenerated.
+        """
+        registry: Dict[str, str] = {}
+        if not uuid_col or not family_col:
+            return registry
+
+        for row_index in range(header_row + 1, ws.max_row + 1):
+            if type_col and not FamilyUuidGenerator.is_family_sample(
+                ws.cell(row_index, type_col).value
+            ):
+                continue
+
+            family_key = FamilyUuidGenerator.normalize_family_key(
+                ws.cell(row_index, family_col).value
+            )
+            existing = str(ws.cell(row_index, uuid_col).value or "").strip()
+            if family_key and existing and family_key not in registry:
+                registry[family_key] = existing
+
+        return registry
+
+    @staticmethod
+    def resolve(registry: Dict[str, str], family_key: object, sample_code: object = None) -> str:
+        """
+        Return the UUID to write on a row.
+
+        An independent sample type, or a row without a capture number, gets
+        its own standalone UUID, which is not stored in the registry. Any
+        other row joins its family: it takes the family UUID if one already
+        exists, otherwise it creates it for the whole family.
+        """
+        if sample_code is not None and not FamilyUuidGenerator.is_family_sample(sample_code):
+            return str(uuid.uuid4())
+
+        key = FamilyUuidGenerator.normalize_family_key(family_key)
+        if not key:
+            return str(uuid.uuid4())
+
+        existing = registry.get(key)
+        if existing:
+            return existing
+
+        created = str(uuid.uuid4())
+        registry[key] = created
+        return created
