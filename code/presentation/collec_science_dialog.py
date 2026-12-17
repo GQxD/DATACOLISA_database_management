@@ -11,10 +11,10 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple, Set
+from typing import Any, Dict, List, Optional
 
 from openpyxl import load_workbook
-from generer_collec_science import resolve_sample_keys_from_dict_type_and_storage
+from infrastructure.app_paths import settings_dir
 
 from PySide6.QtCore import Qt, QAbstractTableModel, QModelIndex, Signal
 from PySide6.QtGui import QColor, QFont, QBrush, QPalette
@@ -28,6 +28,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
+    QInputDialog,
     QLabel,
     QLineEdit,
     QMessageBox,
@@ -42,6 +43,32 @@ from PySide6.QtWidgets import (
 )
 
 # ---------------------------------------------------------------------------
+# Persistence
+# ---------------------------------------------------------------------------
+SETTINGS_DIR = settings_dir("DATACOLISA")
+CONTAINERS_FILE = SETTINGS_DIR / "containers_history.json"
+
+
+def _load_history() -> Dict[str, Any]:
+    if not CONTAINERS_FILE.exists():
+        return {}
+    try:
+        return json.loads(CONTAINERS_FILE.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def _save_history(data: Dict[str, Any]) -> None:
+    try:
+        SETTINGS_DIR.mkdir(parents=True, exist_ok=True)
+        CONTAINERS_FILE.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+    except Exception:
+        pass
+
+
+# ---------------------------------------------------------------------------
 # Types d'echantillons connus
 # ---------------------------------------------------------------------------
 SAMPLE_KEYS = [
@@ -49,6 +76,8 @@ SAMPLE_KEYS = [
     "nageoires", "opercules", "vertebres", "maxillaires",
     "chair_lyophilisee", "muscle", "fraction_inconnue",
 ]
+
+DEFAULT_CONTAINER_TYPES = ["TIROIR", "BOITE"]
 
 # ---------------------------------------------------------------------------
 # Decoration poisson (subtile, utilisee dans les titres de groupbox)
@@ -247,11 +276,11 @@ def _container_colors(container_value: str, dark: bool) -> tuple[QColor, QColor]
     hue = int(digest[:6], 16) % 360
 
     if dark:
-        background = QColor.fromHsv(hue, 140, 100)
+        background = QColor.fromHsv(hue, 110, 85)
         foreground = QColor("#F8FAFC")
     else:
-        background = QColor.fromHsv(hue, 90, 230)
-        foreground = QColor("#111827")
+        background = QColor.fromHsv(hue, 70, 245)
+        foreground = QColor("#1F2937")
     return background, foreground
 
 
@@ -265,30 +294,7 @@ class ExcelPreviewModel(QAbstractTableModel):
         super().__init__(parent)
         self._headers: List[str] = []
         self._rows: List[List[Any]] = []
-        self._type_col: int = 0
         self._container_col: int = 0
-
-    @staticmethod
-    def _build_uuid_preview(row: Dict[str, Any]) -> str:
-        """Affiche les UUID exacts qui seront écrits lors de la génération."""
-        from generer_collec_science import build_expected_sample_uuids
-        return "\n".join(build_expected_sample_uuids(row))
-
-    @staticmethod
-    def _to_collect_science_row(headers: List[str], values: List[Any]) -> Dict[str, Any]:
-        """Convertit une ligne de l'aperçu en clés utilisées par l'export."""
-        from generer_collec_science import COLISA_REQUIRED_HEADERS, normalize_header
-
-        row: Dict[str, Any] = {}
-        for header, value in zip(headers, values):
-            normalized = normalize_header(header)
-            if normalized in SAMPLE_KEYS:
-                row[normalized] = value
-            for key, aliases in COLISA_REQUIRED_HEADERS.items():
-                if normalized in {normalize_header(alias) for alias in aliases}:
-                    row[key] = value
-                    break
-        return row
 
     def load_from_file(self, path: Path, sheet_name: Optional[str] = None) -> None:
         self.beginResetModel()
@@ -303,53 +309,17 @@ class ExcelPreviewModel(QAbstractTableModel):
                 self.endResetModel()
                 return
             file_headers = [str(h).strip() if h is not None else "" for h in all_rows[0]]
-            # Colonnes calculées de l'aperçu.
-            self._headers = file_headers + ["type_echantillon", "UUID Collect-Science", "container_parent_identifier"]
-            self._type_col = len(file_headers)
-            self._container_col = len(file_headers) + 2
-            col_map = self._build_col_map(file_headers)
-
+            self._headers = file_headers + ["container_parent_identifier"]
+            self._container_col = len(file_headers)
             for raw_row in all_rows[1:]:
                 row_data = list(raw_row)
                 while len(row_data) < len(file_headers):
                     row_data.append(None)
-
-                code_type = row_data[col_map.get("code_type_echantillon", 0)] if col_map.get("code_type_echantillon", 0) < len(row_data) else ""
-                sample_keys = self._resolve_sample_keys_from_row(row_data, col_map, code_type)
-                type_label = ", ".join(sorted(sample_keys)) if sample_keys else "?"
-                row_data.append(type_label)
-                row_data.append(self._build_uuid_preview(self._to_collect_science_row(file_headers, row_data)))
                 row_data.append("")
                 self._rows.append(row_data)
         except Exception as exc:
             self._headers = [f"Erreur : {exc}"]
         self.endResetModel()
-
-    def _build_col_map(self, headers: List[str]) -> Dict[str, int]:
-        """Construit un mapping des noms de colonnes vers les indices."""
-        col_map: Dict[str, int] = {}
-        for idx, header in enumerate(headers):
-            header_lower = header.lower().strip()
-            if "code type" in header_lower:
-                col_map["code_type_echantillon"] = idx
-            elif "information stockage" in header_lower:
-                col_map["information_stockage"] = idx
-            elif "ecailles brutes" in header_lower:
-                col_map["ecailles_brutes"] = idx
-            elif "montees" in header_lower or "montées" in header_lower:
-                col_map["montees"] = idx
-            elif "otolithes" in header_lower:
-                col_map["otolithes"] = idx
-            elif "opercules" in header_lower:
-                col_map["opercules"] = idx
-            elif "nageoires" in header_lower:
-                col_map["nageoires"] = idx
-        return col_map
-
-    def _resolve_sample_keys_from_row(self, row: Tuple[Any, ...], col_map: Dict[str, int], code_type: Any) -> set:
-        """Résout les types d'échantillons pour une ligne Excel."""
-        from generer_collec_science import resolve_sample_keys_from_type_and_storage
-        return resolve_sample_keys_from_type_and_storage(code_type, row, col_map)
 
     def load_from_rows(self, rows: List[Dict[str, Any]]) -> None:
         """Charge les donnees depuis le tableau interne du logiciel."""
@@ -370,25 +340,13 @@ class ExcelPreviewModel(QAbstractTableModel):
         ]
         ordered = [k for k in priority if k in all_keys]
         ordered += [k for k in all_keys if k not in ordered and k != "selected"]
-        self._headers = ordered + ["type_echantillon", "UUID Collect-Science", "container_parent_identifier"]
-        self._type_col = len(ordered)
-        self._container_col = len(ordered) + 2
-
+        self._headers = ordered + ["container_parent_identifier"]
+        self._container_col = len(ordered)
         for r in rows:
             row_data = [r.get(k, "") for k in ordered]
-            sample_keys = resolve_sample_keys_from_dict_type_and_storage(r)
-            type_label = ", ".join(sorted(sample_keys)) if sample_keys else "?"
-            row_data.append(type_label)
-            row_data.append(self._build_uuid_preview(r))
             row_data.append("")
             self._rows.append(row_data)
         self.endResetModel()
-
-    def get_sample_type_for_row(self, row_index: int) -> str:
-        """Retourne le type d'échantillon pour une ligne donnée."""
-        if 0 <= row_index < len(self._rows) and self._type_col < len(self._rows[row_index]):
-            return self._rows[row_index][self._type_col] or ""
-        return ""
 
     def set_container_for_rows(self, row_indices: List[int], value: str) -> None:
         for i in row_indices:
@@ -406,20 +364,6 @@ class ExcelPreviewModel(QAbstractTableModel):
             for i, row in enumerate(self._rows)
             if row[self._container_col]
         }
-
-    def rows_by_sample_type(self) -> Dict[str, List[int]]:
-        """
-        Retourne un dictionnaire {type_echantillon: [indices de lignes]}
-        pour permettre le tri/filtrage par type d'échantillon.
-        """
-        result: Dict[str, List[int]] = {}
-        for idx, row in enumerate(self._rows):
-            if self._type_col < len(row):
-                sample_type = row[self._type_col] or "?"
-                if sample_type not in result:
-                    result[sample_type] = []
-                result[sample_type].append(idx)
-        return result
 
     def rowCount(self, parent=QModelIndex()):
         return len(self._rows)
@@ -461,15 +405,13 @@ class ExcelPreviewModel(QAbstractTableModel):
         container_value = self._rows[row][self._container_col] if self._container_col < len(self._rows[row]) else ""
 
         if role == Qt.DisplayRole:
-            if col == self._container_col and container_value:
-                return f"✓  {container_value}"
             return "" if value is None else str(value)
 
         if role == Qt.BackgroundRole and container_value:
             dark = _is_dark_mode()
             background, _ = _container_colors(str(container_value), dark)
             if col == self._container_col:
-                return QBrush(background.darker(130) if dark else background.darker(115))
+                return QBrush(background.darker(125) if dark else background.darker(108))
             return QBrush(background)
 
         if role == Qt.ForegroundRole and container_value:
@@ -478,11 +420,7 @@ class ExcelPreviewModel(QAbstractTableModel):
             return QBrush(foreground)
 
         if role == Qt.FontRole and container_value:
-            f = QFont()
-            f.setBold(True)
-            if col == self._container_col:
-                f.setPointSize(10)
-            return f
+            f = QFont(); f.setBold(True); return f
 
         return None
 
@@ -499,37 +437,214 @@ class ExcelPreviewView(QTableView):
         super().__init__(parent)
         self.setModel(model)
         self.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.setSelectionMode(QAbstractItemView.NoSelection)
+        self.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.setAlternatingRowColors(True)
         self.setShowGrid(True)
         self.verticalHeader().setVisible(True)
-        self.verticalHeader().setDefaultSectionSize(24)
-        self.verticalHeader().setMinimumSectionSize(24)
-        self.verticalHeader().setDefaultAlignment(Qt.AlignCenter)
-        self.verticalHeader().setFixedWidth(42)
+        self.verticalHeader().setDefaultSectionSize(22)
         self.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)
         self.horizontalHeader().setMinimumSectionSize(60)
         self.setHorizontalScrollMode(QAbstractItemView.ScrollPerPixel)
         self.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
     def selected_row_indices(self) -> List[int]:
-        # Sélection désactivée : renvoyer liste vide
-        return []
-
-    def visible_row_indices(self) -> List[int]:
-        return [row for row in range(self.model().rowCount()) if not self.isRowHidden(row)]
-
-    def select_rows(self, row_indices: List[int]) -> None:
-        # Sélection désactivée — opération sans effet
-        return
-
-    def select_all_visible_rows(self) -> None:
-        # Sélection désactivée — opération sans effet
-        return
+        return sorted({idx.row() for idx in self.selectedIndexes()})
 
 
-# Contenant UI: removed. Container assignment is now handled by the generator
-# using fixed rules and the runtime prompt for unknown types.
+# ===========================================================================
+# Contenant
+# ===========================================================================
+
+class ContainerEntry:
+    def __init__(self, ctype: str, label: str, rows: Optional[List[int]] = None):
+        self.ctype = ctype
+        self.label = label
+        self.rows: List[int] = rows or []
+
+    @property
+    def full_label(self) -> str:
+        return f"{self.ctype} {self.label}".strip() if self.label.strip() else self.ctype
+
+
+class ContainerPanel(QWidget):
+    assignment_changed = Signal()
+
+    def __init__(self, preview_model: ExcelPreviewModel, parent=None):
+        super().__init__(parent)
+        self._preview_model = preview_model
+        self._container_types: List[str] = list(DEFAULT_CONTAINER_TYPES)
+        self._entries: List[ContainerEntry] = []
+        self._build_ui()
+
+    def _build_ui(self):
+        main = QVBoxLayout(self)
+        main.setSpacing(0)
+        main.setContentsMargins(0, 0, 0, 0)
+
+        grp = QGroupBox(f"{FISH_ICON}  Contenants - TIROIR / BOITE")
+        v = QVBoxLayout(grp)
+        v.setSpacing(10)
+        v.setContentsMargins(12, 14, 12, 12)
+
+        # ── Type de contenant ──────────────────────────────────────
+        lbl_type = QLabel("Type de contenant")
+        lbl_type.setStyleSheet("font-weight:bold; font-size:11px; color:palette(windowText);")
+        v.addWidget(lbl_type)
+
+        type_row = QHBoxLayout()
+        type_row.setSpacing(6)
+        self._type_combo = QComboBox()
+        self._type_combo.addItems(self._container_types)
+        btn_plus = QPushButton("+")
+        btn_plus.setToolTip("Ajouter un type personnalise")
+        btn_plus.setFixedSize(30, 30)
+        btn_plus.setStyleSheet(
+            "QPushButton { background:#2A9D5C; color:white; font-weight:bold;"
+            "              border-radius:5px; border:none; font-size:16px; }"
+            "QPushButton:hover { background:#1E7A45; }"
+        )
+        btn_plus.clicked.connect(self._add_custom_type)
+        type_row.addWidget(self._type_combo, 1)
+        type_row.addWidget(btn_plus)
+        v.addLayout(type_row)
+
+        # ── Numéro ─────────────────────────────────────────────────
+        lbl_num = QLabel("Numero")
+        lbl_num.setStyleSheet("font-weight:bold; font-size:11px; color:palette(windowText);")
+        v.addWidget(lbl_num)
+
+        self._num_edit = QLineEdit()
+        self._num_edit.setPlaceholderText("ex :  123  ou  11B")
+        v.addWidget(self._num_edit)
+
+        # ── Aperçu ─────────────────────────────────────────────────
+        self._prev_lbl = QLabel("")
+        self._prev_lbl.setAlignment(Qt.AlignCenter)
+        self._prev_lbl.setMinimumHeight(28)
+        self._prev_lbl.setStyleSheet(
+            "font-weight:bold; font-size:12px; padding:4px 8px;"
+            "border-radius:5px; background:#D1FAE5; color:#065F46;"
+        )
+        self._type_combo.currentTextChanged.connect(self._refresh_prev)
+        self._num_edit.textChanged.connect(self._refresh_prev)
+        v.addWidget(self._prev_lbl)
+
+        # ── Bouton Assigner ─────────────────────────────────────────
+        btn_assign = QPushButton("Assigner aux lignes selectionnees")
+        btn_assign.setObjectName("btn_enregistrer")
+        btn_assign.clicked.connect(self._assign)
+        v.addWidget(btn_assign)
+
+        # ── Séparateur ──────────────────────────────────────────────
+        sep = QFrame()
+        sep.setFrameShape(QFrame.HLine)
+        sep.setStyleSheet("color: palette(mid); margin: 4px 0;")
+        v.addWidget(sep)
+
+        # ── Tableau des correspondances ─────────────────────────────
+        lbl_table = QLabel("Correspondances assignees")
+        lbl_table.setStyleSheet("font-weight:bold; font-size:11px; color:palette(windowText);")
+        v.addWidget(lbl_table)
+
+        self._table = QTableWidget(0, 3)
+        self._table.setHorizontalHeaderLabels(["Contenant", "Lignes", ""])
+        self._table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        self._table.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
+        self._table.horizontalHeader().setSectionResizeMode(2, QHeaderView.Fixed)
+        self._table.setColumnWidth(2, 34)
+        self._table.verticalHeader().setVisible(False)
+        self._table.setSelectionMode(QAbstractItemView.SingleSelection)
+        self._table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self._table.setAlternatingRowColors(True)
+        self._table.setMinimumHeight(120)
+        v.addWidget(self._table, 1)
+
+        main.addWidget(grp, 1)
+        self._refresh_prev()
+
+    def _refresh_prev(self):
+        ctype = self._type_combo.currentText().strip()
+        num   = self._num_edit.text().strip()
+        full_label = f"{ctype} {num}".strip() if num else ctype
+        self._prev_lbl.setText(f"->  {full_label}" if full_label else "")
+        self._prev_lbl.setStyleSheet(
+            "font-weight:bold; font-size:12px; padding:4px 8px; border-radius:5px;"
+            "background:#D1FAE5; color:#065F46;"
+        )
+
+    def _add_custom_type(self):
+        text, ok = QInputDialog.getText(self, "Nouveau type", "Nom du type de contenant :")
+        if ok and text.strip():
+            name = text.strip()
+            if name not in self._container_types:
+                self._container_types.append(name)
+                self._type_combo.addItem(name)
+            self._type_combo.setCurrentText(name)
+
+    def _assign(self):
+        view = self._find_preview_view()
+        if view is None:
+            return
+        selected = view.selected_row_indices()
+        if not selected:
+            QMessageBox.information(self, "Aucune selection",
+                "Selectionne d'abord des lignes dans le tableau de gauche.")
+            return
+        ctype = self._type_combo.currentText().strip()
+        num = self._num_edit.text().strip()
+        if not ctype:
+            QMessageBox.warning(self, "Type manquant", "Choisis un type de contenant.")
+            return
+        full_label = f"{ctype} {num}".strip() if num else ctype
+
+        for e in self._entries:
+            e.rows = [r for r in e.rows if r not in selected]
+
+        self._entries.append(ContainerEntry(ctype, num, sorted(selected)))
+        self._entries = [e for e in self._entries if e.rows]
+        self._preview_model.set_container_for_rows(selected, full_label)
+        self._refresh_table()
+        self.assignment_changed.emit()
+
+    def _find_preview_view(self) -> Optional[ExcelPreviewView]:
+        p = self.parent()
+        while p is not None:
+            v = p.findChild(ExcelPreviewView)
+            if v:
+                return v
+            p = p.parent() if hasattr(p, "parent") else None
+        return None
+
+    def _refresh_table(self):
+        self._table.setRowCount(0)
+        for i, entry in enumerate(self._entries):
+            self._table.insertRow(i)
+            item = QTableWidgetItem(entry.full_label)
+            item.setForeground(QBrush(QColor("#2E86AB")))
+            f = QFont(); f.setBold(True); item.setFont(f)
+            self._table.setItem(i, 0, item)
+            item_r = QTableWidgetItem(", ".join(str(r+1) for r in entry.rows))
+            item_r.setTextAlignment(Qt.AlignCenter)
+            self._table.setItem(i, 1, item_r)
+            btn = QPushButton("X")
+            btn.setFixedSize(22, 22)
+            btn.setStyleSheet("QPushButton{background:#dc2626;color:white;font-weight:bold;"
+                              "border-radius:3px;}QPushButton:hover{background:#b91c1c;}")
+            btn.clicked.connect(lambda c, idx=i: self._remove_entry(idx))
+            cell = QWidget(); hl = QHBoxLayout(cell)
+            hl.setContentsMargins(2, 1, 2, 1); hl.addWidget(btn)
+            self._table.setCellWidget(i, 2, cell)
+            self._table.setRowHeight(i, 24)
+
+    def _remove_entry(self, index: int):
+        if 0 <= index < len(self._entries):
+            self._preview_model.set_container_for_rows(self._entries[index].rows, "")
+            self._entries.pop(index)
+            self._refresh_table()
+            self.assignment_changed.emit()
+
+    def get_entries(self) -> List[ContainerEntry]:
+        return list(self._entries)
 
 
 # ===========================================================================
@@ -551,7 +666,7 @@ class CollecScienceSourceDialog(QDialog):
         source_label: Optional[str] = None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Collec-Science")
+        self.setWindowTitle("Collec-Science - Selection et contenant")
         self.setMinimumSize(1100, 640)
         self.setModal(True)
         self.setStyleSheet(DIALOG_STYLE)
@@ -615,17 +730,17 @@ class CollecScienceSourceDialog(QDialog):
         v_cont.setContentsMargins(12, 14, 12, 10)
 
         instructions = QLabel(
-            "<b>Workflow par type d'echantillon :</b><br>"
-            "1. Choisis un type dans le filtre (ex : <i>Ecailles brutes</i>)<br>"
-            "2. Le contenant (TIROIR / BOITE) se positionne automatiquement<br>"
-            "3. Vérifie l'aperçu et enregistre le fichier généré.<br>"
+            "1. Selectionne les lignes dans le tableau ci-dessous\n"
+            "2. Choisis le type et le numero de contenant a droite\n"
+            "3. Clique <b>Assigner</b> - la colonne "
+            "<b>container_parent_identifier</b> est remplie"
         )
         instructions.setTextFormat(Qt.RichText)
         instructions.setWordWrap(True)
         instructions.setStyleSheet(
-            "font-size:11px; padding:8px 12px; border-radius:6px;"
+            "font-size:11px; padding:6px 10px; border-radius:5px;"
             "background:palette(alternateBase); color:palette(windowText);"
-            "font-weight:normal; line-height:170%; border-left:3px solid #2C7DA0;"
+            "font-weight:normal; line-height:160%;"
         )
         v_cont.addWidget(instructions)
         top_band.addWidget(grp_cont, 1)
@@ -687,64 +802,37 @@ class CollecScienceSourceDialog(QDialog):
         main.addLayout(top_band)
 
         # ═══════════════════════════════════════════════════════════
-        # SPLITTER : tableau d'aperçu
+        # SPLITTER : tableau sélection | panel contenants
         # ═══════════════════════════════════════════════════════════
         splitter = QSplitter(Qt.Horizontal)
         splitter.setChildrenCollapsible(False)
 
-        # Gauche — tableau d'aperçu des échantillons
+        # Gauche — tableau de sélection des lignes
         left = QWidget()
         lv = QVBoxLayout(left)
         lv.setContentsMargins(0, 0, 0, 0)
         lv.setSpacing(4)
-        grp_l = QGroupBox("Echantillons - aperçu")
+        grp_l = QGroupBox("Echantillons - selection des lignes")
         gl = QVBoxLayout(grp_l)
         gl.setSpacing(6)
         gl.setContentsMargins(8, 12, 8, 8)
-        
-        # Boutons de filtrage par type d'échantillon
-        filter_row = QHBoxLayout()
-        filter_row.setSpacing(4)
-        lbl_filter = QLabel("Filtrer par type:")
-        lbl_filter.setStyleSheet("font-size:10px; font-weight:bold;")
-        filter_row.addWidget(lbl_filter)
-        
-        self._filter_combo = QComboBox()
-        self._filter_combo.addItem("Tous les types", userData=None)
-        # Ajouter les types d'échantillons dans l'ordre
-        sample_order = [
-            ("ecailles_brutes", "Ecailles brutes"),
-            ("montees", "Ecailles montées"),
-            ("empreintes", "Empreintes"),
-            ("otolithes", "Otolithes"),
-            ("opercules", "Opércules"),
-            ("nageoires", "Nageoires"),
-            ("vertebres", "Vertèbres"),
-            ("maxillaires", "Maxillaires"),
-            ("chair_lyophilisee", "Chair lyophilisée"),
-            ("muscle", "Muscle"),
-            ("fraction_inconnue", "Fraction inconnue"),
-        ]
-        for key, label in sample_order:
-            self._filter_combo.addItem(label, userData=key)
-        self._filter_combo.currentIndexChanged.connect(self._on_filter_changed)
-        filter_row.addWidget(self._filter_combo)
-        
-        btn_clear_filter = QPushButton("X")
-        btn_clear_filter.setToolTip("Effacer le filtre")
-        btn_clear_filter.setFixedSize(24, 24)
-        btn_clear_filter.setStyleSheet("font-size:10px;")
-        btn_clear_filter.clicked.connect(self._clear_filter)
-        filter_row.addWidget(btn_clear_filter)
-        filter_row.addStretch()
-        
-        gl.addLayout(filter_row)
-        
+        hint = QLabel("Clic | Maj+clic pour une plage | Ctrl+clic pour plusieurs lignes")
+        hint.setStyleSheet("font-size:10px; color:palette(mid); font-style:italic;")
+        gl.addWidget(hint)
         self._preview_view = ExcelPreviewView(self._preview_model)
         gl.addWidget(self._preview_view)
         lv.addWidget(grp_l)
         splitter.addWidget(left)
-        splitter.setSizes([1080])
+
+        # Droite — panel d'assignation des contenants
+        right = QWidget()
+        rv = QVBoxLayout(right)
+        rv.setContentsMargins(0, 0, 0, 0)
+        self._container_panel = ContainerPanel(self._preview_model, parent=self)
+        rv.addWidget(self._container_panel)
+        splitter.addWidget(right)
+
+        splitter.setSizes([680, 380])
         main.addWidget(splitter, 1)
 
         sep = QFrame()
@@ -768,44 +856,106 @@ class CollecScienceSourceDialog(QDialog):
     def _on_ok(self):
         self.accept()
 
-    def _on_filter_changed(self, index: int):
-        selected_type = self._filter_combo.currentData()
-        for row in range(self._preview_model.rowCount()):
-            if selected_type is None:
-                self._preview_view.setRowHidden(row, False)
-            else:
-                type_str = self._preview_model.get_sample_type_for_row(row)
-                keys_in_row = {k.strip() for k in type_str.split(",")}
-                self._preview_view.setRowHidden(row, selected_type not in keys_in_row)
-
-    def _clear_filter(self):
-        self._filter_combo.setCurrentIndex(0)
-
-    def _update_selection_info(self) -> None:
-        # Sélection désactivée — aucune information à afficher.
-        return
-
     def get_container_assignments(self) -> Dict[int, str]:
         return self._preview_model.all_containers()
 
     def get_selected_row_indices(self) -> List[int]:
-        # La sélection ayant été retirée, on renvoie toutes les lignes du tableau.
-        return list(range(self._preview_model.rowCount()))
+        selected = self._preview_view.selected_row_indices()
+        if selected:
+            return selected
+        if self._software_rows:
+            return list(range(len(self._software_rows)))
+        return []
 
     def get_selected_software_rows(self) -> List[Dict[str, Any]]:
         if not self._software_rows:
             return []
-        # Renvoie toutes les lignes du logiciel (aucune sélection possible).
-        return list(self._software_rows)
+        selected = self.get_selected_row_indices()
+        return [self._software_rows[i] for i in selected if 0 <= i < len(self._software_rows)]
 
     def build_containers_dict(self) -> Dict[str, Any]:
         """
         Construit le dict containers pour generer_collec_science().
         Format : {sample_key: "1-5=BOITE 123\\n6-10=TIROIR 11B"}
         """
-        # Aucun choix manuel de contenant dans cette interface.
-        # Les règles fixes sont appliquées directement par le générateur.
-        return {}
+        entries = self._container_panel.get_entries() if hasattr(self, "_container_panel") else []
+        if not entries:
+            return {}
+
+        from generer_collec_science import (
+            COLISA_REQUIRED_HEADERS,
+            infer_sample_key_from_type,
+            normalize_header,
+            valeur_present,
+        )
+
+        headers = getattr(self._preview_model, "_headers", [])
+        rows = getattr(self._preview_model, "_rows", [])
+
+        def _row_dict(row_idx: int) -> Dict[str, Any]:
+            if row_idx < 0 or row_idx >= len(rows):
+                return {}
+            values = rows[row_idx]
+            row: Dict[str, Any] = {}
+            for col_idx in range(min(len(headers), len(values))):
+                header = headers[col_idx]
+                if header == "container_parent_identifier":
+                    continue
+                value = values[col_idx]
+                row[header] = value
+
+                normalized = normalize_header(header)
+                if normalized in SAMPLE_KEYS:
+                    row[normalized] = value
+                    continue
+
+                for key, aliases in COLISA_REQUIRED_HEADERS.items():
+                    normalized_aliases = {normalize_header(alias) for alias in aliases}
+                    if normalized in normalized_aliases:
+                        row[key] = value
+                        break
+            return row
+
+        def _sample_keys_for_row(row_idx: int) -> List[str]:
+            row = _row_dict(row_idx)
+            explicit_keys = [
+                key for key in SAMPLE_KEYS
+                if valeur_present(row.get(key))
+            ]
+            if explicit_keys:
+                return explicit_keys
+            inferred = infer_sample_key_from_type(row.get("code_type_echantillon"))
+            return [inferred] if inferred in SAMPLE_KEYS else []
+
+        containers_by_sample: Dict[str, str] = {}
+        for entry in entries:
+            if not entry.rows:
+                continue
+            grouped_rows: Dict[str, List[int]] = {}
+            for row_idx in sorted(entry.rows):
+                preview_row_number = row_idx + 1
+                for sample_key in _sample_keys_for_row(row_idx):
+                    grouped_rows.setdefault(sample_key, []).append(preview_row_number)
+
+            for sample_key, sample_rows in grouped_rows.items():
+                rows_s = sorted(sample_rows)
+                rule_lines: List[str] = []
+                start = end = rows_s[0]
+                for r in rows_s[1:]:
+                    if r == end + 1:
+                        end = r
+                    else:
+                        rule_lines.append(f"{start}-{end}={entry.full_label}")
+                        start = end = r
+                rule_lines.append(f"{start}-{end}={entry.full_label}")
+
+                existing_text = containers_by_sample.get(sample_key, "")
+                new_text = "\n".join(rule_lines)
+                containers_by_sample[sample_key] = (
+                    f"{existing_text}\n{new_text}".strip() if existing_text else new_text
+                )
+
+        return containers_by_sample
 
     def use_fixed_md_num_individu_column(self) -> bool:
         """Retro-compatibilite : True si aucune colonne specifique n'est choisie."""

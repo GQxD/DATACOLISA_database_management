@@ -2,23 +2,26 @@
 
 from infrastructure.embedded_assets import get_arrow_path as _get_arrow_path_embedded
 
-# ─── Palette jour ────────────────────────────────────────────────────────────
+# ─── Palette jour ───────────────────────────────────────────────────────────
 COLORS = {
-    "primary":          "#1a6b8a",
+    "primary":          "#1a6b8a",   # bleu pétrole — en-têtes, boutons principaux
     "primary_hover":    "#135270",
     "primary_light":    "#d6edf5",
 
-    "secondary":        "#3a7d6e",
+    "secondary":        "#3a7d6e",   # vert forêt — bouton Collec-Science
     "secondary_hover":  "#2d6358",
     "secondary_light":  "#d4ede9",
 
-    "accent":           "#7b4f9e",
+    "accent":           "#7b4f9e",   # violet — bouton COLISA logiciel
     "accent_hover":     "#5f3a7a",
 
-    "pipeline":         "#c0550a",
+    "pipeline":         "#c0550a",   # orange brûlé — Export complet
     "pipeline_hover":   "#963f06",
 
-    "background":       "#f0f5f7",
+    "uuid_btn":         "#8a4a4a",   # bordeaux sourd — bouton Creation UUID
+    "uuid_btn_hover":   "#6d3838",
+
+    "background":       "#f0f5f7",   # gris bleuté très clair
     "surface":          "#ffffff",
     "border":           "#b0c4cc",
     "border_dark":      "#4a6470",
@@ -39,59 +42,44 @@ COLORS = {
     "import_btn_hover": "#135270",
 }
 
-# ─── Palette nuit (mode actif) ───────────────────────────────────────────────
+# ─── Palette nuit ────────────────────────────────────────────────────────────
 COLORS_DARK = {
-    # Bleu acier principal — boutons, titres, focus
-    "primary":          "#3ab8e8",
-    "primary_hover":    "#2298cc",
-    "primary_light":    "#0c2535",
-    "primary_grad_top": "#48c8f8",
-    "primary_grad_bot": "#2298cc",
+    "primary":          "#4a9fc0",
+    "primary_hover":    "#357fa0",
+    "primary_light":    "#0d2d3d",
 
-    # Vert émeraude — Collec-Science
-    "secondary":        "#2ecba8",
-    "secondary_hover":  "#1caa88",
-    "secondary_light":  "#0a2520",
-    "secondary_grad_top": "#38dbb8",
-    "secondary_grad_bot": "#1caa88",
+    "secondary":        "#3cb890",
+    "secondary_hover":  "#2a9070",
+    "secondary_light":  "#0a2820",
 
-    # Violet doux — COLISA logiciel
-    "accent":           "#b888f0",
-    "accent_hover":     "#9060d0",
-    "accent_grad_top":  "#c898f8",
-    "accent_grad_bot":  "#9060d0",
+    "uuid_btn":         "#c08080",   # bordeaux clair — bouton Creation UUID
+    "uuid_btn_hover":   "#a06666",
 
-    # Orange chaud — Export complet
-    "pipeline":         "#f0922e",
-    "pipeline_hover":   "#d07010",
-    "pipeline_grad_top": "#faa840",
-    "pipeline_grad_bot": "#d07010",
+    "accent":           "#a07ac8",
+    "accent_hover":     "#7d5aaa",
 
-    # Surfaces
-    "background":       "#0d1b2a",
-    "surface":          "#162636",
-    "surface_alt":      "#1c3044",
-    "border":           "#253d52",
-    "border_dark":      "#1a3040",
+    "pipeline":         "#e0792a",
+    "pipeline_hover":   "#c05a10",
 
-    # Texte
-    "text":             "#ddeef8",
-    "text_secondary":   "#7aaabb",
+    "background":       "#0c1a20",
+    "surface":          "#162530",
+    "border":           "#2a4050",
+    "border_dark":      "#3a5565",
+    "text":             "#e8f4f8",
+    "text_secondary":   "#8ab0be",
 
-    # Etats
-    "success":          "#2ecba8",
-    "warning":          "#f0a030",
-    "error":            "#e86060",
-    "info":             "#3ab8e8",
+    "success":          "#3dcb8a",
+    "warning":          "#e09a30",
+    "error":            "#e06060",
+    "info":             "#4a9fc0",
 
-    # Tableau
-    "table_header":     "#182e42",
-    "table_row_alt":    "#142030",
-    "table_hover":      "#1e3a54",
-    "table_selected":   "#1e4a74",
+    "table_header":     "#1e3a4a",
+    "table_row_alt":    "#162530",
+    "table_hover":      "#1e3a4a",
+    "table_selected":   "#254555",
 
-    "import_btn":       "#3ab8e8",
-    "import_btn_hover": "#2298cc",
+    "import_btn":       "#4a9fc0",
+    "import_btn_hover": "#357fa0",
 }
 
 
@@ -104,9 +92,7 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     arrow_path = _get_arrow_path(dark_mode)
 
     return f"""
-    /* ══════════════════════════════════════════════════════════════
-       GLOBAL
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== GLOBAL ===== */
     QMainWindow {{
         background-color: {c['background']};
     }}
@@ -114,83 +100,50 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     QWidget {{
         color: {c['text']};
         font-family: 'Segoe UI', Arial, sans-serif;
-        font-size: 10pt;
+        font-size: 9pt;
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       BANDEAU APPLICATION (contextCard + appTitle)
-    ══════════════════════════════════════════════════════════════ */
-    QFrame#contextCard {{
-        background-color: {c['surface']};
-        border: 1px solid {c['border']};
-        border-left: 4px solid {c['primary']};
-        border-radius: 10px;
-    }}
-
-    QLabel#appTitle {{
-        font-size: 15pt;
-        font-weight: 800;
-        color: {c['primary']};
-        letter-spacing: 1px;
-        padding: 4px 10px;
-    }}
-
-    QLabel#appVersion {{
-        font-size: 8pt;
-        color: {c['text_secondary']};
-        padding: 2px 6px;
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       GROUP BOX
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== GROUP BOX ===== */
     QGroupBox {{
         background-color: {c['surface']};
         border: 1px solid {c['border']};
-        border-radius: 12px;
-        margin-top: 14px;
-        padding: 10px 10px 10px 10px;
-        font-weight: 700;
-        font-size: 10pt;
+        border-radius: 10px;
+        margin-top: 12px;
+        padding: 12px 10px 10px 10px;
+        font-weight: 600;
+        font-size: 9pt;
     }}
 
     QGroupBox::title {{
         subcontrol-origin: margin;
         subcontrol-position: top left;
-        padding: 3px 14px;
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-            stop:0 {c['primary']}, stop:1 {c['primary_hover']});
+        padding: 3px 12px;
+        background-color: {c['primary']};
         color: white;
-        border-radius: 7px;
-        left: 12px;
-        font-size: 10pt;
+        border-radius: 6px;
+        left: 10px;
+        font-size: 9pt;
         font-weight: 700;
-        letter-spacing: 0.3px;
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       BOUTONS — BASE
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== BOUTONS PRINCIPAUX ===== */
     QPushButton {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['primary_grad_top']}, stop:1 {c['primary_grad_bot']});
+        background-color: {c['primary']};
         color: white;
         border: none;
         border-radius: 8px;
-        padding: 6px 16px;
-        font-weight: 700;
-        font-size: 10pt;
+        padding: 6px 14px;
+        font-weight: 600;
+        font-size: 9pt;
     }}
 
     QPushButton:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['primary']}, stop:1 {c['primary_hover']});
+        background-color: {c['primary_hover']};
     }}
 
     QPushButton:pressed {{
         background-color: {c['primary_hover']};
-        padding-top: 8px;
-        padding-bottom: 4px;
+        padding: 8px 16px 6px 16px;
     }}
 
     QPushButton:disabled {{
@@ -198,86 +151,108 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         color: {c['text_secondary']};
     }}
 
-    /* ══ Lancer import — bleu acier ══ */
+    /* Bouton Import — bleu pétrole foncé */
     QPushButton#btn_import {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['primary_grad_top']}, stop:1 {c['primary_grad_bot']});
-        font-size: 11pt;
-        font-weight: 800;
-        padding: 9px 22px;
-        border-radius: 10px;
-        border-bottom: 3px solid {c['primary_hover']};
+        background-color: {c['import_btn']};
+        font-size: 10pt;
+        font-weight: 700;
+        padding: 8px 18px;
+        border-radius: 9px;
     }}
     QPushButton#btn_import:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['primary']}, stop:1 {c['primary_hover']});
+        background-color: {c['import_btn_hover']};
     }}
 
-    /* ══ Collec-Science — vert émeraude ══ */
+    /* Bouton Collec-Science — vert */
     QPushButton#btn_collec {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['secondary_grad_top']}, stop:1 {c['secondary_grad_bot']});
-        font-size: 11pt;
-        font-weight: 800;
-        padding: 9px 22px;
-        border-radius: 10px;
-        border-bottom: 3px solid {c['secondary_hover']};
+        background-color: {c['secondary']};
+        font-size: 10pt;
+        font-weight: 700;
+        padding: 8px 18px;
+        border-radius: 9px;
     }}
     QPushButton#btn_collec:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['secondary']}, stop:1 {c['secondary_hover']});
+        background-color: {c['secondary_hover']};
     }}
 
-    /* ══ COLISA logiciel — violet ══ */
+    /* Bouton COLISA logiciel — violet */
     QPushButton#btn_colisa_logiciel {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['accent_grad_top']}, stop:1 {c['accent_grad_bot']});
-        font-size: 11pt;
-        font-weight: 800;
-        padding: 9px 22px;
-        border-radius: 10px;
-        border-bottom: 3px solid {c['accent_hover']};
+        background-color: {c['accent']};
+        font-size: 10pt;
+        font-weight: 700;
+        padding: 8px 18px;
+        border-radius: 9px;
     }}
     QPushButton#btn_colisa_logiciel:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['accent']}, stop:1 {c['accent_hover']});
+        background-color: {c['accent_hover']};
     }}
 
-    /* ══ Export complet — orange ══ */
+    QStatusBar::item {{
+        border: none;
+    }}
+
+    /* Barre du bas : compteurs et statut */
+    QLabel#statusLabel {{
+        color: white;
+        font-weight: 700;
+        font-size: 10pt;
+        padding: 0 10px;
+    }}
+    QLabel#metric {{
+        color: white;
+        font-size: 9pt;
+        font-weight: 600;
+        padding: 0 4px;
+    }}
+    QPushButton#btn_missing {{
+        background-color: rgba(255, 255, 255, 0.18);
+        color: white;
+        border: 1px solid rgba(255, 255, 255, 0.45);
+        padding: 2px 12px;
+        border-radius: 6px;
+        font-size: 9pt;
+        font-weight: 600;
+    }}
+    QPushButton#btn_missing:hover {{
+        background-color: rgba(255, 255, 255, 0.32);
+    }}
+
+    /* Colonne de parametres defilante : pas de fond parasite */
+    QScrollArea#leftScroll, QScrollArea#leftScroll > QWidget > QWidget {{
+        background: transparent;
+    }}
+
+    /* Bouton Creation UUID — bordeaux */
+    QPushButton#btn_uuid {{
+        background-color: {c['uuid_btn']};
+        font-size: 10pt;
+        font-weight: 700;
+        padding: 8px 18px;
+        border-radius: 9px;
+    }}
+    QPushButton#btn_uuid:hover {{
+        background-color: {c['uuid_btn_hover']};
+    }}
+
+    /* Bouton Export complet — orange */
     QPushButton#btn_pipeline {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['pipeline_grad_top']}, stop:1 {c['pipeline_grad_bot']});
-        font-size: 11pt;
-        font-weight: 800;
-        padding: 9px 22px;
-        border-radius: 10px;
-        border-bottom: 3px solid {c['pipeline_hover']};
+        background-color: {c['pipeline']};
+        font-size: 10pt;
+        font-weight: 700;
+        padding: 8px 18px;
+        border-radius: 9px;
     }}
     QPushButton#btn_pipeline:hover {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['pipeline']}, stop:1 {c['pipeline_hover']});
+        background-color: {c['pipeline_hover']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       LINE EDIT
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== LINE EDIT ===== */
     QLineEdit {{
-        background-color: {c['surface_alt']};
-        border: 1px solid {c['border']};
-        border-radius: 7px;
-        padding: 5px 8px;
-        font-size: 10pt;
-        color: {c['text']};
-    }}
-
-    QLineEdit:focus {{
-        border: 2px solid {c['primary']};
         background-color: {c['surface']};
-    }}
-
-    QLineEdit:disabled {{
-        background-color: {c['background']};
-        color: {c['text_secondary']};
+        border: 1px solid {c['border']};
+        border-radius: 6px;
+        padding: 4px 7px;
+        font-size: 9pt;
     }}
 
     QTableWidget QLineEdit {{
@@ -285,27 +260,27 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         border: 1px solid {c['border']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       COMBO BOX
-    ══════════════════════════════════════════════════════════════ */
-    QComboBox {{
-        background-color: {c['surface_alt']};
-        border: 1px solid {c['border']};
-        border-radius: 7px;
-        min-height: 32px;
-        padding: 0px 30px 0px 8px;
-        font-size: 10pt;
-        color: {c['text']};
+    QLineEdit:focus {{
+        border: 2px solid {c['primary']};
     }}
 
-    QComboBox QLineEdit {{
-        background-color: transparent;
-        border: none;
-        min-height: 28px;
-        padding: 0px;
-        color: {c['text']};
-        selection-background-color: {c['primary']};
-        selection-color: white;
+    QLineEdit:disabled {{
+        background-color: {c['background']};
+        color: {c['text_secondary']};
+    }}
+
+    /* ===== COMBO BOX ===== */
+    QComboBox {{
+        background-color: {c['surface']};
+        border: 1px solid {c['border']};
+        border-radius: 6px;
+        padding: 4px 7px;
+        font-size: 9pt;
+    }}
+
+    QTableWidget QComboBox {{
+        padding: 2px 4px;
+        border: 1px solid {c['border']};
     }}
 
     QComboBox:hover {{
@@ -318,10 +293,8 @@ def get_stylesheet(dark_mode: bool = False) -> str:
 
     QComboBox::drop-down {{
         border-left: 1px solid {c['border']};
-        width: 26px;
-        background-color: {c['surface_alt']};
-        border-top-right-radius: 7px;
-        border-bottom-right-radius: 7px;
+        width: 28px;
+        background-color: {c['surface']};
     }}
 
     QComboBox::down-arrow {{
@@ -333,43 +306,30 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     QComboBox QAbstractItemView {{
         background-color: {c['surface']};
         border: 1px solid {c['border']};
-        border-radius: 7px;
+        border-radius: 6px;
         selection-background-color: {c['primary']};
         selection-color: white;
         color: {c['text']};
         padding: 4px;
-        outline: none;
     }}
 
     QComboBox QAbstractItemView::item {{
-        padding: 7px 10px;
+        padding: 6px;
         color: {c['text']};
-        border-radius: 4px;
     }}
 
-    QComboBox QAbstractItemView::item:hover {{
-        background-color: {c['table_hover']};
-    }}
-
-    QTableWidget QComboBox {{
-        padding: 2px 4px;
-        border: 1px solid {c['border']};
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       CHECK BOX
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== CHECK BOX ===== */
     QCheckBox {{
         spacing: 8px;
-        font-size: 10pt;
+        font-size: 9pt;
     }}
 
     QCheckBox::indicator {{
-        width: 17px;
-        height: 17px;
+        width: 16px;
+        height: 16px;
         border: 2px solid {c['border']};
-        border-radius: 5px;
-        background-color: {c['surface_alt']};
+        border-radius: 4px;
+        background-color: {c['surface']};
     }}
 
     QCheckBox::indicator:hover {{
@@ -377,22 +337,19 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     }}
 
     QCheckBox::indicator:checked {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['primary_grad_top']}, stop:1 {c['primary_grad_bot']});
+        background-color: {c['primary']};
         border: 2px solid {c['primary']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       LABELS
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== LABEL ===== */
     QLabel {{
         color: {c['text']};
-        font-size: 10pt;
-        padding: 1px;
+        font-size: 9pt;
+        padding: 2px;
     }}
 
     QLabel[class="header"] {{
-        font-size: 13pt;
+        font-size: 12pt;
         font-weight: bold;
         color: {c['primary']};
         padding: 4px 0px;
@@ -401,6 +358,7 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     QLabel#introHelp, QLabel#panelHelp {{
         color: {c['text_secondary']};
         font-size: 9pt;
+        padding: 0px;
     }}
 
     QLabel#workflowHelp {{
@@ -419,15 +377,10 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         padding: 8px 10px;
     }}
 
-    /* Status bar au bas ══ */
-    QLabel#statusLabel {{
-        font-size: 10pt;
-        font-weight: 700;
-        color: {c['primary']};
-        background-color: {c['surface_alt']};
-        border: 1px solid {c['border']};
-        border-radius: 8px;
-        padding: 6px 14px;
+    QFrame#contextCard {{
+        background-color: {c['surface']};
+        border: 2px solid {c['primary']};
+        border-radius: 12px;
     }}
 
     QLabel[class="secondary"] {{
@@ -435,22 +388,19 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         font-size: 9pt;
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       TABLE VIEW
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== TABLE VIEW ===== */
     QTableView {{
         background-color: {c['surface']};
         alternate-background-color: {c['table_row_alt']};
         border: 1px solid {c['border']};
-        border-radius: 10px;
-        gridline-color: {c['border_dark']};
+        border-radius: 8px;
+        gridline-color: {c['border']};
         selection-background-color: {c['table_selected']};
         selection-color: {c['text']};
-        font-size: 9.5pt;
     }}
 
     QTableView::item {{
-        padding: 4px 7px;
+        padding: 3px 6px;
         border: none;
     }}
 
@@ -463,74 +413,56 @@ def get_stylesheet(dark_mode: bool = False) -> str:
     }}
 
     QHeaderView::section {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['surface_alt']}, stop:1 {c['table_header']});
+        background-color: {c['table_header']};
         color: {c['text']};
-        padding: 7px 8px;
+        padding: 6px;
         border: none;
-        border-right: 1px solid {c['border_dark']};
+        border-right: 1px solid {c['border']};
         border-bottom: 2px solid {c['primary']};
         font-weight: 700;
         font-size: 9pt;
-        letter-spacing: 0.2px;
     }}
 
     QHeaderView::section:first {{
-        border-top-left-radius: 8px;
+        border-top-left-radius: 6px;
     }}
 
     QHeaderView::section:last {{
-        border-top-right-radius: 8px;
+        border-top-right-radius: 6px;
         border-right: none;
     }}
 
-    QHeaderView::section:vertical {{
-        background-color: {c['table_header']};
-        color: {c['text_secondary']};
-        padding: 3px 6px;
-        border: none;
-        border-bottom: 1px solid {c['border_dark']};
-        font-weight: 600;
-        font-size: 9pt;
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       MENU BAR
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== MENU BAR ===== */
     QMenuBar {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['surface_alt']}, stop:1 {c['surface']});
-        color: {c['text']};
-        padding: 4px;
-        border-bottom: 2px solid {c['primary']};
+        background-color: {c['primary']};
+        color: white;
+        padding: 3px;
         font-weight: 600;
-        font-size: 10pt;
     }}
 
     QMenuBar::item {{
         background-color: transparent;
-        padding: 6px 16px;
-        border-radius: 6px;
-        color: {c['text']};
+        padding: 6px 14px;
+        border-radius: 4px;
+        color: white;
     }}
 
     QMenuBar::item:selected {{
-        background-color: {c['primary']};
+        background-color: {c['primary_hover']};
         color: white;
     }}
 
     QMenu {{
         background-color: {c['surface']};
         border: 1px solid {c['border']};
-        border-radius: 8px;
-        padding: 6px;
+        border-radius: 6px;
+        padding: 4px;
     }}
 
     QMenu::item {{
-        padding: 8px 28px 8px 14px;
-        border-radius: 5px;
+        padding: 8px 24px 8px 12px;
+        border-radius: 4px;
         color: {c['text']};
-        font-size: 10pt;
     }}
 
     QMenu::item:selected {{
@@ -538,26 +470,27 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         color: white;
     }}
 
-    QMenu::separator {{
-        height: 1px;
-        background-color: {c['border']};
-        margin: 4px 8px;
+    /* ===== STATUS BAR ===== */
+    QStatusBar {{
+        background-color: {c['primary']};
+        color: white;
+        border-top: none;
+        padding: 4px;
+        font-weight: 600;
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       SCROLL BARS
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== SCROLL BAR ===== */
     QScrollBar:vertical {{
         background-color: {c['background']};
-        width: 9px;
-        border-radius: 4px;
+        width: 10px;
+        border-radius: 5px;
         margin: 0px;
     }}
 
     QScrollBar::handle:vertical {{
         background-color: {c['border']};
-        min-height: 32px;
-        border-radius: 4px;
+        min-height: 30px;
+        border-radius: 5px;
         margin: 2px;
     }}
 
@@ -572,15 +505,15 @@ def get_stylesheet(dark_mode: bool = False) -> str:
 
     QScrollBar:horizontal {{
         background-color: {c['background']};
-        height: 9px;
-        border-radius: 4px;
+        height: 10px;
+        border-radius: 5px;
         margin: 0px;
     }}
 
     QScrollBar::handle:horizontal {{
         background-color: {c['border']};
-        min-width: 32px;
-        border-radius: 4px;
+        min-width: 30px;
+        border-radius: 5px;
         margin: 2px;
     }}
 
@@ -593,43 +526,27 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         width: 0px;
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       TOOLTIP
-    ══════════════════════════════════════════════════════════════ */
-    QToolTip {{
-        background-color: {c['surface_alt']};
-        color: {c['text']};
-        border: 1px solid {c['primary']};
-        border-radius: 6px;
-        padding: 6px 10px;
-        font-size: 9.5pt;
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       MESSAGE BOX / DIALOG
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== MESSAGE BOX ===== */
     QMessageBox {{
         background-color: {c['surface']};
     }}
 
     QMessageBox QPushButton {{
-        min-width: 90px;
-        min-height: 30px;
+        min-width: 80px;
     }}
 
+    /* ===== DIALOG ===== */
     QDialog {{
         background-color: {c['background']};
         color: {c['text']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       TEXT EDIT
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== TEXT EDIT ===== */
     QTextEdit {{
         background-color: {c['surface']};
         color: {c['text']};
         border: 1px solid {c['border']};
-        border-radius: 8px;
+        border-radius: 6px;
         padding: 8px;
         selection-background-color: {c['primary']};
         selection-color: white;
@@ -639,58 +556,23 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         border: 2px solid {c['primary']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       SPLITTER / FRAME SEPARATORS
-    ══════════════════════════════════════════════════════════════ */
-    QFrame[frameShape="4"],
-    QFrame[frameShape="5"] {{
-        color: {c['border']};
-    }}
-
-    QFrame#vSep {{
-        background-color: {c['border']};
-        min-width: 1px;
-        max-width: 1px;
-        margin: 4px 0;
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       PROGRESS BAR
-    ══════════════════════════════════════════════════════════════ */
-    QProgressBar {{
-        background-color: {c['surface_alt']};
-        border: 1px solid {c['border']};
-        border-radius: 7px;
-        text-align: center;
-        color: {c['text']};
-        font-weight: 700;
-    }}
-
-    QProgressBar::chunk {{
-        background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
-            stop:0 {c['primary']}, stop:1 {c['primary_hover']});
-        border-radius: 6px;
-    }}
-
-    /* ══════════════════════════════════════════════════════════════
-       TAB WIDGET
-    ══════════════════════════════════════════════════════════════ */
+    /* ===== TAB WIDGET ===== */
     QTabWidget::pane {{
         background-color: {c['surface']};
         border: 1px solid {c['border']};
-        border-radius: 8px;
+        border-radius: 6px;
         top: -1px;
     }}
 
     QTabBar::tab {{
         background-color: {c['background']};
-        color: {c['text_secondary']};
-        padding: 8px 20px;
+        color: {c['text']};
+        padding: 8px 18px;
         border: 1px solid {c['border']};
         border-bottom: none;
-        border-top-left-radius: 7px;
-        border-top-right-radius: 7px;
-        margin-right: 3px;
+        border-top-left-radius: 6px;
+        border-top-right-radius: 6px;
+        margin-right: 2px;
         font-weight: 600;
     }}
 
@@ -698,24 +580,26 @@ def get_stylesheet(dark_mode: bool = False) -> str:
         background-color: {c['surface']};
         color: {c['primary']};
         border-bottom: 2px solid {c['primary']};
-        font-weight: 800;
+        font-weight: 700;
     }}
 
     QTabBar::tab:hover:!selected {{
         background-color: {c['primary_light']};
-        color: {c['text']};
     }}
 
-    /* ══════════════════════════════════════════════════════════════
-       STATUS BAR
-    ══════════════════════════════════════════════════════════════ */
-    QStatusBar {{
-        background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-            stop:0 {c['surface_alt']}, stop:1 {c['surface']});
+    /* ===== PROGRESS BAR ===== */
+    QProgressBar {{
+        background-color: {c['background']};
+        border: 1px solid {c['border']};
+        border-radius: 6px;
+        text-align: center;
         color: {c['text']};
-        border-top: 2px solid {c['primary']};
-        padding: 4px;
         font-weight: 600;
+    }}
+
+    QProgressBar::chunk {{
+        background-color: {c['primary']};
+        border-radius: 5px;
     }}
     """
 
