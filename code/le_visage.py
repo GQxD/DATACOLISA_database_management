@@ -51,13 +51,14 @@ from infrastructure.internal_target_workbook import (
 from presentation.table_model import ImportTableModel
 from presentation.table_delegate import ComboBoxDelegate, EditableComboBoxDelegate, MappedEditableComboBoxDelegate
 
-# Logos de la fenetre A propos, dans l'ordre du PowerPoint de reference.
+# Logos de la fenetre A propos (version blanche pour le theme sombre).
+# Le booleen indique un logo sans version blanche : il est alors pose sur fond blanc.
 ABOUT_LOGO_FILES = [
-    "01-logo-complet-CARRTEL-Q.jpg",
-    "A04-Logo_USMB_impression_CMJN.jpg",
-    "BlocMarque-INRAE-Fr_Quadri-[HD]_jpg.jpg",
-    "anglaisbleu_tif.jpg",
-    "logo-Ministere-charge-enseignement-superieur-et-recherche_RVBp.jpg",
+    ("logo_carrtel_blanc.png", False),
+    ("logo_usmb_blanc.png", False),
+    ("logo_inrae_blanc.png", False),
+    ("anglaisbleu_tif.jpg", True),
+    ("logo-Ministere-charge-enseignement-superieur-et-recherche_RVBp.jpg", True),
 ]
 
 # Style QComboBox compatible thème jour ET nuit
@@ -470,7 +471,7 @@ class MainWindow(QMainWindow):
         menu_file.addAction(act_reset_out)
 
         menu_file.addSeparator()
-        act_about = QAction("A propos", self)
+        act_about = QAction("À propos", self)
         act_about.triggered.connect(self.show_about)
         menu_file.addAction(act_about)
 
@@ -1098,35 +1099,39 @@ class MainWindow(QMainWindow):
 
     def show_about(self) -> None:
         date_str = dt.date.today().strftime("%d/%m/%Y")
-        text = (
-            "DATACOLISA\n"
-            "Logiciel de gestion et d'import de donnees scientifiques\n\n"
-            f"Version : {APP_VERSION}\n"
-            f"Auteurs : {APP_AUTHOR}\n"
-            f"Organisation : {APP_ORGANISATION}\n"
-            f"Date : {date_str}\n\n"
-            "Ce logiciel a ete conçu et realise par Anatole Aubin et Quentin Godeaux."
-        )
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("A propos")
+        dialog.setWindowTitle("À propos")
         layout = QVBoxLayout(dialog)
+        layout.setSpacing(14)
 
-        info = QLabel(text)
+        title = QLabel("DATACOLISA")
+        title.setStyleSheet("font-size: 22px; font-weight: bold;")
+        layout.addWidget(title)
+
+        info = QLabel(
+            "Logiciel de gestion et d'import de données scientifiques\n\n"
+            f"Version : {APP_VERSION}\n"
+            "Auteurs : Anatole Aubin et Quentin Godeaux\n"
+            f"Organisation : {APP_ORGANISATION}\n"
+            "Licence : GPL-3.0\n"
+            f"Date : {date_str}"
+        )
         info.setTextFormat(Qt.PlainText)
         info.setWordWrap(True)
         layout.addWidget(info)
 
         logos_row = QHBoxLayout()
-        logos_row.setSpacing(24)
+        logos_row.setSpacing(28)
         logos_row.addStretch()
-        for filename in ABOUT_LOGO_FILES:
-            logo_path = app_assets_dir() / filename
-            pix = QPixmap(str(logo_path))
+        for filename, on_white_card in ABOUT_LOGO_FILES:
+            pix = QPixmap(str(app_assets_dir() / filename))
             if pix.isNull():
                 continue
             label = QLabel()
-            label.setPixmap(pix.scaledToHeight(56, Qt.SmoothTransformation))
+            label.setPixmap(pix.scaledToHeight(90, Qt.SmoothTransformation))
+            if on_white_card:
+                label.setStyleSheet("background-color: #ffffff; border-radius: 8px; padding: 8px;")
             label.setToolTip(filename)
             logos_row.addWidget(label, alignment=Qt.AlignVCenter)
         logos_row.addStretch()
