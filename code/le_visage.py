@@ -51,6 +51,15 @@ from infrastructure.internal_target_workbook import (
 from presentation.table_model import ImportTableModel
 from presentation.table_delegate import ComboBoxDelegate, EditableComboBoxDelegate, MappedEditableComboBoxDelegate
 
+# Logos de la fenetre A propos, dans l'ordre du PowerPoint de reference.
+ABOUT_LOGO_FILES = [
+    "01-logo-complet-CARRTEL-Q.jpg",
+    "A04-Logo_USMB_impression_CMJN.jpg",
+    "BlocMarque-INRAE-Fr_Quadri-[HD]_jpg.jpg",
+    "anglaisbleu_tif.jpg",
+    "logo-Ministere-charge-enseignement-superieur-et-recherche_RVBp.jpg",
+]
+
 # Style QComboBox compatible thème jour ET nuit
 COMBOBOX_STYLE = """
 QComboBox {
@@ -1098,7 +1107,46 @@ class MainWindow(QMainWindow):
             f"Date : {date_str}\n\n"
             "Ce logiciel a ete conçu et realise par Anatole Aubin et Quentin Godeaux."
         )
-        QMessageBox.information(self, "A propos", text)
+
+        dialog = QDialog(self)
+        dialog.setWindowTitle("A propos")
+        layout = QVBoxLayout(dialog)
+
+        info = QLabel(text)
+        info.setTextFormat(Qt.PlainText)
+        info.setWordWrap(True)
+        layout.addWidget(info)
+
+        logos_row = QHBoxLayout()
+        logos_row.setSpacing(24)
+        logos_row.addStretch()
+        for filename in ABOUT_LOGO_FILES:
+            logo_path = app_assets_dir() / filename
+            pix = QPixmap(str(logo_path))
+            if pix.isNull():
+                continue
+            label = QLabel()
+            label.setPixmap(pix.scaledToHeight(56, Qt.SmoothTransformation))
+            label.setToolTip(filename)
+            logos_row.addWidget(label, alignment=Qt.AlignVCenter)
+        logos_row.addStretch()
+        layout.addLayout(logos_row)
+
+        sponsor = QLabel(
+            "Projet soutenu par le ministère chargé de l'Enseignement supérieur et de la Recherche"
+        )
+        sponsor.setWordWrap(True)
+        sponsor.setAlignment(Qt.AlignCenter)
+        layout.addWidget(sponsor)
+
+        buttons = QHBoxLayout()
+        buttons.addStretch()
+        close_btn = QPushButton("Fermer")
+        close_btn.clicked.connect(dialog.accept)
+        buttons.addWidget(close_btn)
+        layout.addLayout(buttons)
+
+        dialog.exec()
 
     def show_manual(self) -> None:
         text = (
