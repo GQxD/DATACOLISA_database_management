@@ -14,7 +14,7 @@ Desktop application for importing, validating and exporting ichthyological colle
 | Laboratory / Host Institution | UMR CARRTEL (INRAE / USMB) |
 | License | GPL-3.0 (see file [LICENSE](LICENSE)) |
 | Website | To be completed |
-| Source code | https://github.com/GQxD/DATACOLISA_database_management |
+| Source code | https://github.com/Github-Carrtel/DATACOLISA_database_management |
 | Scientific domain | Ichthyology, fish collection data management |
 | Key functionalities | Import of source Excel files, business-rule validation, generation and update of "COLISA en cours" workbooks, export to Collect-Science and COLISA formats, UUID creation for samples, import history and duplicate handling |
 | Technologies | Python 3, PySide6, openpyxl, xlrd, PyInstaller |
@@ -155,12 +155,12 @@ Anatole Aubin, Quentin Godeaux.
 
 **Reference repository**
 
-- Main URL: https://github.com/GQxD/DATACOLISA_database_management
+- Main URL: https://github.com/Github-Carrtel/DATACOLISA_database_management
 - Persistent identifier (DOI): To be completed
 
 **Recommended citation**
 
-Aubin, Anatole, and Quentin Godeaux. (2026). *DATACOLISA* (version 1.4.0). UMR CARRTEL (INRAE / USMB). https://github.com/GQxD/DATACOLISA_database_management
+Aubin, Anatole, and Quentin Godeaux. (2026). *DATACOLISA* (version 1.4.0). UMR CARRTEL (INRAE / USMB). https://github.com/Github-Carrtel/DATACOLISA_database_management
 
 **Sample data**
 
