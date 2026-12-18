@@ -1105,9 +1105,18 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(dialog)
         layout.setSpacing(14)
 
+        title_row = QHBoxLayout()
+        title_row.setSpacing(14)
+        app_logo = QPixmap(str(app_assets_dir() / "colisa_fr.png"))
+        if not app_logo.isNull():
+            icon_label = QLabel()
+            icon_label.setPixmap(app_logo.scaledToHeight(56, Qt.SmoothTransformation))
+            title_row.addWidget(icon_label, alignment=Qt.AlignVCenter)
         title = QLabel("DATACOLISA")
         title.setStyleSheet("font-size: 22px; font-weight: bold;")
-        layout.addWidget(title)
+        title_row.addWidget(title, alignment=Qt.AlignVCenter)
+        title_row.addStretch()
+        layout.addLayout(title_row)
 
         info = QLabel(
             "Logiciel de gestion et d'import de données scientifiques\n\n"
