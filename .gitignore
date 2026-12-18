@@ -30,3 +30,6 @@ data/
 # OS files
 Thumbs.db
 .DS_Store
+
+# Documents non publies
+*.pptx

@@ -50,16 +50,8 @@ from infrastructure.internal_target_workbook import (
 )
 from presentation.table_model import ImportTableModel
 from presentation.table_delegate import ComboBoxDelegate, EditableComboBoxDelegate, MappedEditableComboBoxDelegate
+from config.about import AUTHORS, FUNDING_TEXT, LICENSE_NAME, LOGOS, ORGANISATION, SPONSOR_TEXT
 
-# Logos de la fenetre A propos (version blanche pour le theme sombre).
-# Le booleen indique un logo sans version blanche : il est alors pose sur fond blanc.
-ABOUT_LOGO_FILES = [
-    ("logo_carrtel_blanc.png", False),
-    ("logo_usmb_blanc.png", False),
-    ("logo_inrae_blanc.png", False),
-    ("anglaisbleu_tif.jpg", True),
-    ("logo-Ministere-charge-enseignement-superieur-et-recherche_RVBp.jpg", True),
-]
 
 # Style QComboBox compatible thème jour ET nuit
 COMBOBOX_STYLE = """
@@ -86,8 +78,6 @@ OBSERVATION_OPTIONS = ["", "+", "++", "+++"]
 NUMERIC_OPTIONS = [""] + [str(i) for i in range(1, 11)]
 ECAILLES_BRUTES_OPTIONS = [""] + [str(i) for i in range(1, 21)]
 APP_VERSION = "1.4.0"
-APP_ORGANISATION = "UMR CARRTEL (INRAE / USMB)"
-APP_AUTHOR = "Anatole Aubin et Quentin Godeaux"
 SETTINGS_DIR = settings_dir("DATACOLISA")
 SETTINGS_FILE = SETTINGS_DIR / "ui_pyside6_settings.json"
 SAMPLE_TYPE_LABELS = {
@@ -1121,9 +1111,9 @@ class MainWindow(QMainWindow):
         info = QLabel(
             "Logiciel de gestion et d'import de données scientifiques\n\n"
             f"Version : {APP_VERSION}\n"
-            "Auteurs : Anatole Aubin et Quentin Godeaux\n"
-            f"Organisation : {APP_ORGANISATION}\n"
-            "Licence : GPL-3.0\n"
+            f"Auteurs : {AUTHORS}\n"
+            f"Organisation : {ORGANISATION}\n"
+            f"Licence : {LICENSE_NAME}\n"
             f"Date : {date_str}"
         )
         info.setTextFormat(Qt.PlainText)
@@ -1133,7 +1123,7 @@ class MainWindow(QMainWindow):
         logos_row = QHBoxLayout()
         logos_row.setSpacing(28)
         logos_row.addStretch()
-        for filename, on_white_card in ABOUT_LOGO_FILES:
+        for filename, on_white_card in LOGOS:
             pix = QPixmap(str(app_assets_dir() / filename))
             if pix.isNull():
                 continue
@@ -1146,12 +1136,16 @@ class MainWindow(QMainWindow):
         logos_row.addStretch()
         layout.addLayout(logos_row)
 
-        sponsor = QLabel(
-            "Projet soutenu par le ministère chargé de l'Enseignement supérieur et de la Recherche"
-        )
+        sponsor = QLabel(SPONSOR_TEXT)
         sponsor.setWordWrap(True)
         sponsor.setAlignment(Qt.AlignCenter)
         layout.addWidget(sponsor)
+
+        if FUNDING_TEXT:
+            funding = QLabel(FUNDING_TEXT)
+            funding.setWordWrap(True)
+            funding.setAlignment(Qt.AlignCenter)
+            layout.addWidget(funding)
 
         buttons = QHBoxLayout()
         buttons.addStretch()
