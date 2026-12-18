@@ -35,7 +35,7 @@ UUID_FAMILY_SAMPLE_CODES: set = {
 
 
 # Application metadata
-APP_VERSION: str = "1.3.0"
+APP_VERSION: str = "1.4.0"
 APP_ORGANISATION: str = "UMR CARRTEL (INRAE / USMB)"
 APP_AUTHOR: str = "Quentin Godeaux"
 
