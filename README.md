@@ -10,7 +10,7 @@ Desktop application for importing, validating and exporting ichthyological colle
 | Version | 1.4.0 |
 | Date | December 2026 |
 | Authors / Developers | Anatole Aubin, Quentin Godeaux |
-| Contact | To be completed |
+| Contact | anatole.aubin@inrae.fr |
 | Laboratory / Host Institution | UMR CARRTEL (INRAE / USMB) |
 | License | GPL-3.0 (see file [LICENSE](LICENSE)) |
 | Website | To be completed |
